@@ -52,6 +52,13 @@ ACTION_TITLES = {
     "documents.restored": "بازگرداندن مدرک",
     "documents.page_approved": "تأیید صفحه",
     "documents.status_changed": "تغییر وضعیت مدرک",
+    "form001.draft_saved": "ذخیره پیش‌نویس فرم ۰۰۱",
+    "form001.suggestions_accepted": "پذیرش پیشنهادهای فرم ۰۰۱",
+    "form001.value_confirmed": "تأیید مقدار پیشنهادی فرم ۰۰۱",
+    "form001.blank_confirmed": "تأیید خالی‌ماندن فیلد فرم ۰۰۱",
+    "form001.blank_unconfirmed": "لغو تأیید خالی‌ماندن فیلد",
+    "form001.residence_image_set": "انتخاب تصویر مدرک اقامت فرم ۰۰۱",
+    "form001.version_saved": "تأیید و ذخیره نسخه فرم ۰۰۱",
 }
 
 
@@ -320,6 +327,10 @@ def case_detail(request, case_id):
     elif tab == "profile":
         c = case.customer
         ctx["customer_form"] = CustomerForm(initial={f: getattr(c, f) for f in customers.EDITABLE_FIELDS})
+        panel = case.service.definition.profile_panel
+        if panel is not None:
+            ctx["service_panel_template"], panel_ctx = panel(request, m, case)
+            ctx.update(panel_ctx)
     elif tab == "history":
         logs = ActionLog.objects.filter(
             office=m.office, target_type="Case", target_id=str(case.pk)

@@ -165,10 +165,7 @@
   <p>{{ case.customer.first_name_fa }} {{ case.customer.last_name_fa }} — <bdi>{{ case.customer.first_name_en }} {{ case.customer.last_name_en }}</bdi></p>
   {% endif %}
 </section>
-<section class="panel">
-  <h2>فرم ۰۰۱</h2>
-  <div class="empty">پرسشنامه و پیش‌نمایش فرم ۰۰۱ در قدم ۴ ساخته می‌شود.</div>
-</section>
+{% if service_panel_template %}{% include service_panel_template %}{% endif %}
 
 {% elif tab == "costs" %}
 <section class="panel">

@@ -1,0 +1,165 @@
+{% load dastyar %}
+{% with s=f1.status %}
+<section class="panel" id="form001">
+  <div class="doc-head">
+    <h2 style="border:0;margin:0;padding:0">پرسشنامه فرم ۰۰۱ <span class="tag grey">صفحه اول — قالب <bdi>{{ f1.template_label }}</bdi></span></h2>
+    {% if s.complete %}<span class="tag ok">کامل</span>{% elif s.ready %}<span class="tag warn">آماده ذخیره، با فیلد خالی تأییدشده</span>{% else %}<span class="tag warn">ناقص</span>{% endif %}
+  </div>
+  <p class="muted">سه مرحله: آماده‌سازی و پیشنهاد ← بررسی ← تأیید و ذخیره. پیشنهادها هیچ پاسخ موجودی را تغییر نمی‌دهند و هیچ تیکی حدس زده نمی‌شود. پیش‌نمایش رسمی و چاپ در قدم بعد ساخته می‌شود.</p>
+
+  {% if s.errors %}<div class="notice error">{{ s.errors|length|fa }} فیلد نیاز به اصلاح دارد؛ پیام هر فیلد زیر همان فیلد آمده است.</div>{% endif %}
+  {% if f1.missing_labels %}<div class="notice">فیلدهای اجباری خالی: {{ f1.missing_labels|join:"، " }}</div>{% endif %}
+  {% if f1.review_labels %}<div class="notice">نیازمند تأیید جداگانه مسئول دفتر: {{ f1.review_labels|join:"، " }}</div>{% endif %}
+  {% if f1.blank_labels %}<div class="notice">خالی‌ماندن تأییدشده (معادل تکمیل نیست): {{ f1.blank_labels|join:"، " }}</div>{% endif %}
+  {% if s.image_problem %}<div class="notice">{{ s.image_problem }}</div>{% endif %}
+
+  {% if f1.can_edit and f1.has_suggestions %}
+  <form method="post" action="{% url 'form001_accept' case.pk %}" class="actions">
+    {% csrf_token %}<input type="hidden" name="all" value="1">
+    <button type="submit">پذیرش همه پیشنهادهای فیلدهای خالی</button>
+    <span class="muted">پیشنهادهای مغایر با پاسخ موجود جداگانه نمایش داده می‌شوند.</span>
+  </form>
+  {% endif %}
+</section>
+
+{# فرم‌های کمکی بیرون از پرسشنامه؛ دکمه‌ها با ویژگی form به آن‌ها وصل می‌شوند (فرم تودرتو مجاز نیست). #}
+<form id="f1-accept" method="post" action="{% url 'form001_accept' case.pk %}">{% csrf_token %}</form>
+<form id="f1-review" method="post" action="{% url 'form001_review' case.pk %}">{% csrf_token %}</form>
+<form id="f1-blank-on" method="post" action="{% url 'form001_blank' case.pk %}">{% csrf_token %}<input type="hidden" name="on" value="1"></form>
+<form id="f1-blank-off" method="post" action="{% url 'form001_blank' case.pk %}">{% csrf_token %}<input type="hidden" name="on" value="0"></form>
+
+<div class="grid form001-grid">
+  <form method="post" action="{% url 'form001_save' case.pk %}" id="f1-main" novalidate>
+    {% csrf_token %}
+    {% for section in f1.sections %}
+    <fieldset class="panel">
+      <legend><h2 style="margin:0">{{ section.title }}</h2></legend>
+      <p class="muted">{{ section.hint }}</p>
+      <div class="form-grid">
+      {% for row in section.rows %}
+        <div data-field="{{ row.spec.key }}" {% if not row.visible %}hidden{% endif %} class="{% if row.spec.long %}span-2{% endif %}">
+          <label for="f1-{{ row.spec.key }}">{{ row.spec.label }}{% if row.spec.required %} <span aria-hidden="true">*</span>{% endif %}
+          {% if row.needs_review %}<span class="tag warn">نیازمند تأیید</span>{% endif %}
+          {% if row.blank_confirmed %}<span class="tag grey">خالی تأییدشده</span>{% endif %}
+          {% if row.spec.key == "last_exit_border" %}
+            <select id="f1-last_exit_border" name="last_exit_border" {% if not f1.can_edit %}disabled{% endif %}>
+              <option value="">انتخاب کنید</option>
+              {% for group, items in f1.borders %}<optgroup label="{{ group }}">{% for b in items %}<option value="{{ b }}" {% if row.value == b %}selected{% endif %}>{{ b }}</option>{% endfor %}</optgroup>{% endfor %}
+              <option value="{{ f1.border_other }}" {% if row.value == f1.border_other %}selected{% endif %}>{{ f1.border_other }} (نوشتن دستی)</option>
+            </select>
+          {% elif row.spec.choices %}
+            <select id="f1-{{ row.spec.key }}" name="{{ row.spec.key }}" {% if not f1.can_edit %}disabled{% endif %}>
+              <option value="">انتخاب کنید</option>
+              {% for value, label in row.spec.choices %}<option value="{{ value }}" {% if row.value == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+          {% elif row.spec.long %}
+            <textarea id="f1-{{ row.spec.key }}" name="{{ row.spec.key }}" {% if not f1.can_edit %}readonly{% endif %}>{{ row.value }}</textarea>
+          {% else %}
+            <input id="f1-{{ row.spec.key }}" name="{{ row.spec.key }}" value="{{ row.value }}" {% if row.spec.ltr %}class="ltr" dir="ltr"{% endif %} {% if not f1.can_edit %}readonly{% endif %} autocomplete="off">
+          {% endif %}
+          </label>
+          {% if row.spec.help %}<div class="muted field-help">{{ row.spec.help }}</div>{% endif %}
+          {% if row.error %}<ul class="errorlist"><li>{{ row.error }}</li></ul>{% elif row.missing %}<div class="field-note">اجباری و خالی</div>{% endif %}
+          {% if row.suggestion and f1.can_edit %}
+          <div class="suggestion">
+            {% if row.suggestion.conflict %}مقدار دیگر در {{ row.suggestion.source }}:{% else %}پیشنهاد از {{ row.suggestion.source }}:{% endif %}
+            <bdi>{{ row.suggestion.value }}</bdi>
+            <button class="small" form="f1-accept" name="key" value="{{ row.spec.key }}">{% if row.suggestion.conflict %}جایگزین کن{% else %}بپذیر{% endif %}</button>
+          </div>
+          {% endif %}
+          {% if f1.can_approve %}
+            {% if row.needs_review %}<button class="small" form="f1-review" name="key" value="{{ row.spec.key }}">تأیید این مقدار</button>{% endif %}
+            {% if row.spec.required and not row.value %}
+              {% if row.blank_confirmed %}<button class="small" form="f1-blank-off" name="key" value="{{ row.spec.key }}">لغو تأیید خالی‌ماندن</button>
+              {% else %}<button class="small" form="f1-blank-on" name="key" value="{{ row.spec.key }}">تأیید خالی‌ماندن</button>{% endif %}
+            {% endif %}
+          {% endif %}
+        </div>
+      {% endfor %}
+      </div>
+    </fieldset>
+    {% endfor %}
+    {% if f1.can_edit %}
+    <div class="actions sticky-actions">
+      <button class="primary" type="submit">ذخیره پیش‌نویس</button>
+      <span class="muted">فقط همین پرسشنامه ذخیره می‌شود؛ اصلاح یک فیلد بقیه را پاک نمی‌کند.</span>
+    </div>
+    {% endif %}
+  </form>
+
+  <aside class="form001-side">
+    <section class="panel">
+      <h2>مدرک در کنار پاسخ‌ها</h2>
+      {% if f1.attachments %}
+      <nav class="viewer-pick" aria-label="انتخاب مدرک">
+        {% for a in f1.attachments %}<a class="button small {% if f1.viewer.pk == a.pk %}primary{% endif %}" href="?tab=profile&view={{ a.pk }}#form001">{{ a.case_document.item.title }}{% if a.case_document.item.multi_page %} — {{ a.page_number|fa }}{% endif %}</a>{% endfor %}
+      </nav>
+      <div class="preview-frame viewer">
+        {% if f1.viewer.stored_file.is_pdf %}<img src="{% url 'attachment_page' case.pk f1.viewer.pk 1 %}" alt="{{ f1.viewer.display_name }}">
+        {% else %}<img src="{% url 'attachment_file' case.pk f1.viewer.pk %}" alt="{{ f1.viewer.display_name }}">{% endif %}
+      </div>
+      <a class="muted" href="{% url 'attachment_preview' case.pk f1.viewer.pk %}">همه صفحات این مدرک</a>
+      {% else %}<div class="empty">هنوز مدرکی افزوده نشده است.</div>{% endif %}
+    </section>
+
+    <section class="panel">
+      <h2>تصویر مدرک اقامت در فرم</h2>
+      <p class="muted">در قاب بزرگ سمت چپ فرم چاپ می‌شود. برای تابعیت و اقامت دائم اجباری است، مگر خالی‌ماندن قاب صریحاً تأیید شود. این تأیید، معافیت از مدرک اقامت اجباری نیست.</p>
+      {% if f1.draft.residence_image %}<p>انتخاب‌شده: {{ f1.draft.residence_image.display_name|bidi }}</p>
+      {% elif f1.draft.residence_image_omitted %}<p><span class="tag grey">خالی‌ماندن قاب تأیید شده</span></p>{% endif %}
+      {% if f1.can_edit %}
+      <form method="post" action="{% url 'form001_image' case.pk %}" class="actions">
+        {% csrf_token %}
+        {% if f1.image_choices %}
+        <label class="sr-only" for="f1-image">تصویر</label>
+        <select id="f1-image" name="attachment" style="width:auto">{% for a in f1.image_choices %}<option value="{{ a.pk }}" {% if f1.draft.residence_image_id == a.pk %}selected{% endif %}>{{ a.display_name }}</option>{% endfor %}</select>
+        <button type="submit">انتخاب تصویر</button>
+        {% else %}<span class="muted">ابتدا مدرک اقامت را در زبانه مدارک بیفزایید.</span>{% endif %}
+        {% if f1.can_approve %}<button type="submit" name="omit" value="1" formnovalidate>تأیید خالی‌ماندن قاب</button>{% endif %}
+      </form>
+      {% endif %}
+    </section>
+
+    <section class="panel" id="versions">
+      <h2>تأیید و نسخه‌ها</h2>
+      {% if f1.can_approve %}
+      <form method="post" action="{% url 'form001_approve' case.pk %}">
+        {% csrf_token %}
+        <button class="primary" type="submit" {% if not s.ready %}disabled{% endif %}>تأیید و ذخیره نسخه جدید</button>
+      </form>
+      <p class="muted">{% if s.ready %}با ذخیره، نسخه قبلی با تاریخ و نام ذخیره‌کننده بایگانی می‌ماند. ذخیره فرم به‌تنهایی مجوز ثبت میخک نیست.{% else %}پیش از ذخیره، موارد فهرست‌شده بالای پرسشنامه را برطرف کنید.{% endif %}</p>
+      {% else %}<p class="muted">تأیید و ذخیره نسخه نهایی با مسئول دفتر است.</p>{% endif %}
+      {% for v in f1.versions %}
+      <details class="file" style="display:block">
+        <summary>نسخه {{ v.number|fa }} — {{ v.saved_at|both_dates }} — {{ v.saved_by.get_full_name|default:v.saved_by.username }}</summary>
+        <table>
+          {% for key, value in v.data.items %}{% if key in f1.labels %}<tr><th>{{ f1.labels|get_item:key }}</th><td><bdi>{{ value|default:"—" }}</bdi></td></tr>{% endif %}{% endfor %}
+        </table>
+        {% if v.confirmed_blank %}<p class="muted">خالی تأییدشده: {% for k in v.confirmed_blank %}{{ f1.labels|get_item:k }}{% if not forloop.last %}، {% endif %}{% endfor %}</p>{% endif %}
+      </details>
+      {% empty %}<p class="muted">هنوز نسخه‌ای ذخیره نشده است.</p>{% endfor %}
+    </section>
+  </aside>
+</div>
+{% endwith %}
+<script>
+(function () {
+  var form = document.getElementById('f1-main');
+  if (!form) return;
+  var permanent = ['کارت اقامت دائم', 'تابعیت'];
+  function val(name) { var el = form.elements[name]; return el ? el.value : ''; }
+  function show(key, on) { var el = form.querySelector('[data-field="' + key + '"]'); if (el) el.hidden = !on; }
+  function apply() {
+    show('military', val('gender') === 'مرد');
+    show('residence_other', val('residence_type') === 'غیره');
+    show('residence_basis', permanent.indexOf(val('residence_type')) !== -1);
+    show('asylum_reason', val('asylum') === 'بله');
+    show('last_exit_border_other', val('last_exit_border') === '{{ f1.border_other|escapejs }}');
+  }
+  form.addEventListener('change', apply);
+  var dirty = false;
+  form.addEventListener('input', function () { dirty = true; });
+  form.addEventListener('submit', function () { dirty = false; });
+  window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+})();
+</script>

@@ -43,3 +43,8 @@ def bidi(value):
     """بخش‌های لاتین و عددی متن فارسی را جدا می‌کند تا ترتیبشان در راست‌به‌چپ به هم نریزد."""
     text = escape("" if value is None else str(value))
     return mark_safe(_LATIN_RUN.sub(lambda m: f'<bdi dir="ltr">{m.group(0)}</bdi>', text))
+
+
+@register.filter
+def get_item(mapping, key):
+    return mapping.get(key, key) if hasattr(mapping, "get") else key

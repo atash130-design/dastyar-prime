@@ -51,6 +51,8 @@ class ServiceDefinition:
     protected_documents: frozenset = frozenset()
     # الگوی پیشنهادی شروع مدارک (داده، نه کد ثابت پرونده‌ها). هر دفتر الگوی خودش را منتشر می‌کند.
     suggested_documents: tuple = ()
+    # پنل اختصاصی خدمت در زبانه «مشخصات و فرم»: callable(request, membership, case) -> (template, context)
+    profile_panel: object = None
 
 
 _REGISTRY = {}

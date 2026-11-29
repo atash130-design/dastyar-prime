@@ -49,6 +49,7 @@ INSTALLED_APPS = [
     "dastyar.customers",
     "dastyar.cases",
     "dastyar.documents",
+    "dastyar.officialforms",
     # ماژول‌های خدمات (فاز اول: فقط تمدید گذرنامه بزرگسال)
     "dastyar.passport_renewal",
     # رابط کاربری

@@ -1,0 +1,222 @@
+"""
+گردش کار فرم ۰۰۱ (بند ۳۵): آماده‌سازی و پیشنهاد ← بررسی (پیش‌نمایش در قدم ۶) ← تأیید و ذخیره نسخه.
+
+- ذخیره پیش‌نویس فقط فیلدهای فرستاده‌شده را تغییر می‌دهد؛ اصلاح یک فیلد بقیه را پاک نمی‌کند.
+- ویرایش پیش‌نویس: هر کسی که اجازه ویرایش پرونده را دارد.
+- تأیید خالی‌ماندن، تأیید پیشنهادهای نیازمند بررسی و ذخیره نسخه نهایی: فقط مسئول دفتر.
+"""
+
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
+from django.db.models import Max
+
+from dastyar.cases.operations import can_edit_case, visible_cases
+from dastyar.core.access import Permission, log_action, require
+from dastyar.documents.models import DocumentAttachment
+from dastyar.officialforms.models import FormVersion
+
+from . import borders, form001
+from .models import Form001Draft, PERMANENT_TYPES
+
+RESIDENCE_IMAGE_ITEMS = ("residence",)
+
+
+def _require_view(membership, case):
+    require(membership, Permission.VIEW_CASES)
+    if not visible_cases(membership).filter(pk=case.pk).exists():
+        raise PermissionDenied("پرونده یافت نشد یا دسترسی ندارید.")
+
+
+def _require_edit(membership, case):
+    if not can_edit_case(membership, case):
+        raise PermissionDenied("پرونده یافت نشد یا دسترسی ندارید.")
+
+
+def _require_approver(membership, case):
+    require(membership, Permission.APPROVE_DATA)
+    if case.office_id != membership.office_id:
+        raise PermissionDenied("پرونده یافت نشد یا دسترسی ندارید.")
+
+
+def data_of(draft):
+    return {k: getattr(draft, k) or "" for k in form001.FIELD_KEYS}
+
+
+def get_draft(membership, case):
+    _require_view(membership, case)
+    draft, _ = Form001Draft.objects.get_or_create(case=case)
+    return draft
+
+
+def residence_image_choices(case):
+    return DocumentAttachment.objects.filter(
+        case_document__case=case,
+        case_document__item__code__in=RESIDENCE_IMAGE_ITEMS,
+        set_aside_at__isnull=True,
+    ).select_related("stored_file")
+
+
+def save_draft(membership, case, submitted):
+    """فقط کلیدهای موجود در submitted تغییر می‌کنند. خروجی: (پیش‌نویس، خطاها)."""
+    _require_edit(membership, case)
+    with transaction.atomic():
+        draft = Form001Draft.objects.select_for_update().get_or_create(case=case)[0]
+        changed = []
+        for key in form001.FIELD_KEYS:
+            if key not in submitted:
+                continue
+            new = form001.normalize(key, submitted[key])
+            if getattr(draft, key) != new:
+                setattr(draft, key, new)
+                changed.append(key)
+        if changed:
+            # فیلدی که کاربر خودش نوشت دیگر «پیشنهاد نیازمند بررسی» نیست.
+            draft.needs_review = [k for k in draft.needs_review if k not in changed]
+            # فیلد پرشده دیگر «خالی تأییدشده» نیست.
+            draft.confirmed_blank = [k for k in draft.confirmed_blank if not getattr(draft, k)]
+            draft.updated_by = membership.user
+            draft.save()
+            log_action(membership, "form001.draft_saved", case, fields=sorted(changed))
+    return draft, form001.validate(data_of(draft))
+
+
+def suggestions(membership, case):
+    draft = get_draft(membership, case)
+    return form001.suggest(case, data_of(draft))
+
+
+def accept_suggestions(membership, case, keys):
+    """پذیرش پیشنهادهای انتخاب‌شده. پیشنهاد مغایر فقط با انتخاب صریح همان فیلد اعمال می‌شود."""
+    _require_edit(membership, case)
+    with transaction.atomic():
+        draft = Form001Draft.objects.select_for_update().get_or_create(case=case)[0]
+        available = form001.suggest(case, data_of(draft))
+        applied = []
+        for key in keys:
+            s = available.get(key)
+            if not s:
+                continue
+            setattr(draft, key, s["value"])
+            applied.append(key)
+            if s["needs_review"] and key not in draft.needs_review:
+                draft.needs_review = draft.needs_review + [key]
+        if applied:
+            draft.confirmed_blank = [k for k in draft.confirmed_blank if k not in applied]
+            draft.updated_by = membership.user
+            draft.save()
+            log_action(membership, "form001.suggestions_accepted", case, fields=sorted(applied))
+    return draft
+
+
+def confirm_review(membership, case, key):
+    """تأیید جداگانه مقدار پیشنهادی (مثل محل صدور یا مرز پیش‌فرض) توسط مسئول دفتر."""
+    _require_approver(membership, case)
+    draft = Form001Draft.objects.get(case=case)
+    if key in draft.needs_review:
+        draft.needs_review = [k for k in draft.needs_review if k != key]
+        draft.save(update_fields=["needs_review", "updated_at"])
+        log_action(membership, "form001.value_confirmed", case, field=key)
+    return draft
+
+
+def set_confirmed_blank(membership, case, key, confirmed):
+    """تأیید صریح خالی‌ماندن یک فیلد اجباری (بند ۳۸). خالی‌ماندن تأییدشده معادل تکمیل نیست."""
+    _require_approver(membership, case)
+    if key not in form001.FIELD_KEYS:
+        raise ValidationError("فیلد نامعتبر است.")
+    draft = Form001Draft.objects.get_or_create(case=case)[0]
+    if confirmed:
+        if getattr(draft, key):
+            raise ValidationError("این فیلد مقدار دارد؛ خالی‌ماندن آن معنا ندارد.")
+        if key not in draft.confirmed_blank:
+            draft.confirmed_blank = draft.confirmed_blank + [key]
+    else:
+        draft.confirmed_blank = [k for k in draft.confirmed_blank if k != key]
+    draft.save(update_fields=["confirmed_blank", "updated_at"])
+    log_action(membership, "form001.blank_confirmed" if confirmed else "form001.blank_unconfirmed", case, field=key)
+    return draft
+
+
+def set_residence_image(membership, case, attachment=None, omitted=False):
+    """تصویر قاب سمت چپ (بند ۴۴). خالی‌ماندن قاب فقط با تأیید صریح مسئول دفتر."""
+    if omitted:
+        _require_approver(membership, case)
+    else:
+        _require_edit(membership, case)
+    if attachment is not None and not residence_image_choices(case).filter(pk=attachment.pk).exists():
+        raise PermissionDenied("این تصویر از مدارک اقامت همین پرونده نیست.")
+    draft = Form001Draft.objects.get_or_create(case=case)[0]
+    draft.residence_image = attachment
+    draft.residence_image_omitted = bool(omitted) and attachment is None
+    draft.updated_by = membership.user
+    draft.save()
+    log_action(
+        membership, "form001.residence_image_set", case,
+        attachment=attachment.pk if attachment else None, omitted=draft.residence_image_omitted,
+    )
+    return draft
+
+
+def status(case, draft):
+    data = data_of(draft)
+    errors = form001.validate(data)
+    missing = form001.required_missing(data, draft.confirmed_blank)
+    visible = form001.visible_fields(data)
+    blank_confirmed = [k for k in draft.confirmed_blank if k in visible and not data.get(k)]
+    review = [k for k in draft.needs_review if k in visible]
+    image_problem = None
+    if data.get("residence_type") in PERMANENT_TYPES:
+        if draft.residence_image_id is None and not draft.residence_image_omitted:
+            image_problem = "برای تابعیت و اقامت دائم، تصویر مدرک اقامت باید انتخاب شود یا خالی‌ماندن قاب تأیید شود."
+        elif draft.residence_image_id and draft.residence_image.set_aside_at is not None:
+            image_problem = "تصویر انتخاب‌شده کنار گذاشته شده است؛ تصویر دیگری انتخاب کنید."
+    return {
+        "errors": errors,
+        "missing": missing,
+        "blank_confirmed": blank_confirmed,
+        "needs_review": review,
+        "image_problem": image_problem,
+        "ready": not (errors or missing or review or image_problem),
+        # خالی‌ماندن تأییدشده معادل تکمیل نیست؛ فرم ذخیره می‌شود ولی «کامل» نیست.
+        "complete": not (errors or missing or review or image_problem or blank_confirmed),
+    }
+
+
+def snapshot(draft):
+    data = data_of(draft)
+    visible = form001.visible_fields(data)
+    values = {k: data[k] for k in visible}
+    if values.get("last_exit_border") == borders.OTHER:
+        values["last_exit_border_printed"] = values.get("last_exit_border_other", "")
+    elif "last_exit_border" in values:
+        values["last_exit_border_printed"] = values["last_exit_border"]
+    values["residence_image_attachment"] = draft.residence_image_id
+    values["residence_image_omitted"] = draft.residence_image_omitted
+    return values
+
+
+def approve_version(membership, case):
+    """تأیید و ذخیره نسخه جدید. نسخه‌های قبلی با تاریخ و ذخیره‌کننده حفظ می‌شوند (بند ۴۵)."""
+    _require_approver(membership, case)
+    with transaction.atomic():
+        draft = Form001Draft.objects.select_for_update().get(case=case)
+        st = status(case, draft)
+        if not st["ready"]:
+            raise ValidationError("فرم هنوز آماده ذخیره نیست؛ موارد فهرست‌شده را برطرف کنید.")
+        last = FormVersion.objects.filter(case=case, form_code=form001.FORM_CODE).aggregate(n=Max("number"))["n"] or 0
+        version = FormVersion.objects.create(
+            case=case,
+            form_code=form001.FORM_CODE,
+            template_label=form001.DEFINITION.template_label,
+            number=last + 1,
+            data=snapshot(draft),
+            confirmed_blank=st["blank_confirmed"],
+            saved_by=membership.user,
+        )
+        log_action(membership, "form001.version_saved", case, number=version.number)
+    return version
+
+
+def versions(membership, case):
+    _require_view(membership, case)
+    return FormVersion.objects.filter(case=case, form_code=form001.FORM_CODE).select_related("saved_by")

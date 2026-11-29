@@ -34,10 +34,17 @@ SUGGESTED_DOCUMENTS = (
     {"code": "photo_id", "title": "مدرک عکس‌دار / گواهینامه رانندگی", "required": False, "multi_page": True},
 )
 
+def _profile_panel(request, membership, case):
+    from .views import form001_panel
+
+    return form001_panel(request, membership, case)
+
+
 DEFINITION = ServiceDefinition(
     code=SERVICE_CODE,
     title="تمدید گذرنامه بزرگسال",
     workflow=WORKFLOW,
     protected_documents=PROTECTED_DOCUMENTS,
     suggested_documents=SUGGESTED_DOCUMENTS,
+    profile_panel=_profile_panel,
 )

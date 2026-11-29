@@ -1,0 +1,186 @@
+"""صفحه و عملیات فرم ۰۰۱ داخل زبانه «مشخصات و فرم ۰۰۱» پرونده."""
+
+from django.contrib import messages
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.http import Http404
+from django.shortcuts import get_object_or_404, redirect
+from django.urls import reverse
+from django.views.decorators.http import require_POST
+
+from dastyar.cases import operations as cases
+from dastyar.cases.operations import can_edit_case
+from dastyar.core.access import Permission, scope_for
+from dastyar.documents.models import DocumentAttachment
+from dastyar.web.views import member_required
+
+from . import borders, form001
+from . import form001_ops as ops
+
+
+def _case(m, case_id):
+    try:
+        return cases.get_case(m, case_id)
+    except PermissionDenied:
+        raise Http404()
+
+
+def _back(case, anchor=""):
+    return redirect(reverse("case_detail", args=[case.pk]) + "?tab=profile" + (f"#{anchor}" if anchor else ""))
+
+
+def _message_error(request, exc):
+    text = " ".join(exc.messages) if isinstance(exc, ValidationError) else (str(exc) or "این عملیات مجاز نیست.")
+    messages.error(request, text)
+
+
+def form001_panel(request, membership, case):
+    draft = ops.get_draft(membership, case)
+    data = ops.data_of(draft)
+    st = ops.status(case, draft)
+    suggestions = form001.suggest(case, data)
+    visible = set(form001.visible_fields(data))
+    sections = []
+    for code, title, hint in form001.SECTIONS:
+        rows = []
+        for spec in form001.FIELDS:
+            if spec.section != code:
+                continue
+            rows.append({
+                "spec": spec,
+                "value": data.get(spec.key, ""),
+                "visible": spec.key in visible,
+                "error": st["errors"].get(spec.key),
+                "missing": spec.key in st["missing"],
+                "blank_confirmed": spec.key in draft.confirmed_blank,
+                "needs_review": spec.key in draft.needs_review,
+                "suggestion": suggestions.get(spec.key),
+            })
+        sections.append({"code": code, "title": title, "hint": hint, "rows": rows})
+    # مدرک کنار فرم (بند ۷۱)
+    attachments = list(
+        DocumentAttachment.objects.filter(case_document__case=case, set_aside_at__isnull=True)
+        .select_related("case_document__item", "stored_file").order_by("case_document__item__order", "page_number")
+    )
+    viewer = None
+    view_id = request.GET.get("view")
+    if view_id and view_id.isdigit():
+        viewer = next((a for a in attachments if a.pk == int(view_id)), None)
+    if viewer is None and attachments:
+        viewer = attachments[0]
+    labels = {f.key: f.label for f in form001.FIELDS}
+    return "passport_renewal/form001.html", {
+        "f1": {
+            "draft": draft,
+            "sections": sections,
+            "status": st,
+            "labels": labels,
+            "missing_labels": [labels[k] for k in st["missing"]],
+            "review_labels": [labels[k] for k in st["needs_review"]],
+            "blank_labels": [labels[k] for k in st["blank_confirmed"]],
+            "has_suggestions": any(not s["conflict"] for s in suggestions.values()),
+            "borders": borders.GROUPED,
+            "border_other": borders.OTHER,
+            "image_choices": ops.residence_image_choices(case),
+            "attachments": attachments,
+            "viewer": viewer,
+            "versions": ops.versions(membership, case),
+            "can_edit": can_edit_case(membership, case),
+            "can_approve": scope_for(membership, Permission.APPROVE_DATA) is not None,
+            "template_label": form001.DEFINITION.template_label,
+        }
+    }
+
+
+@require_POST
+@member_required
+def save(request, case_id):
+    m = request.membership
+    case = _case(m, case_id)
+    submitted = {k: request.POST[k] for k in form001.FIELD_KEYS if k in request.POST}
+    try:
+        _, errors = ops.save_draft(m, case, submitted)
+    except (ValidationError, PermissionDenied) as exc:
+        _message_error(request, exc)
+    else:
+        if errors:
+            messages.warning(request, "پیش‌نویس ذخیره شد، ولی چند فیلد نیاز به اصلاح دارد.")
+        else:
+            messages.success(request, "پیش‌نویس فرم ذخیره شد.")
+    return _back(case, "form001")
+
+
+@require_POST
+@member_required
+def accept(request, case_id):
+    m = request.membership
+    case = _case(m, case_id)
+    keys = request.POST.getlist("key")
+    if request.POST.get("all"):
+        keys = [k for k, s in ops.suggestions(m, case).items() if not s["conflict"]]
+    try:
+        ops.accept_suggestions(m, case, keys)
+    except (ValidationError, PermissionDenied) as exc:
+        _message_error(request, exc)
+    else:
+        messages.success(request, "پیشنهاد اعمال شد. مقادیری که علامت «نیازمند تأیید» دارند باید جداگانه تأیید شوند.")
+    return _back(case, "form001")
+
+
+@require_POST
+@member_required
+def review(request, case_id):
+    m = request.membership
+    case = _case(m, case_id)
+    try:
+        ops.confirm_review(m, case, request.POST.get("key", ""))
+    except (ValidationError, PermissionDenied) as exc:
+        _message_error(request, exc)
+    else:
+        messages.success(request, "مقدار تأیید شد.")
+    return _back(case, "form001")
+
+
+@require_POST
+@member_required
+def blank(request, case_id):
+    m = request.membership
+    case = _case(m, case_id)
+    try:
+        ops.set_confirmed_blank(m, case, request.POST.get("key", ""), request.POST.get("on") == "1")
+    except (ValidationError, PermissionDenied) as exc:
+        _message_error(request, exc)
+    return _back(case, "form001")
+
+
+@require_POST
+@member_required
+def image(request, case_id):
+    m = request.membership
+    case = _case(m, case_id)
+    attachment = None
+    if request.POST.get("attachment"):
+        attachment = get_object_or_404(DocumentAttachment, pk=request.POST["attachment"], case_document__case=case)
+    try:
+        ops.set_residence_image(m, case, attachment, omitted=request.POST.get("omit") == "1")
+    except (ValidationError, PermissionDenied) as exc:
+        _message_error(request, exc)
+    else:
+        messages.success(request, "قاب تصویر مدرک اقامت به‌روز شد.")
+    return _back(case, "form001")
+
+
+@require_POST
+@member_required
+def approve(request, case_id):
+    m = request.membership
+    case = _case(m, case_id)
+    try:
+        version = ops.approve_version(m, case)
+    except (ValidationError, PermissionDenied) as exc:
+        _message_error(request, exc)
+    else:
+        messages.success(
+            request,
+            f"نسخه {version.number} فرم ۰۰۱ تأیید و ذخیره شد. ذخیره فرم به‌تنهایی مجوز ثبت میخک نیست.",
+        )
+    return _back(case, "versions")

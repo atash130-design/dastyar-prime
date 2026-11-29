@@ -12,3 +12,4 @@ class PassportRenewalConfig(AppConfig):
         from .definition import DEFINITION
 
         registry.register(DEFINITION)
+        from . import form001  # noqa: F401  ثبت فرم ۰۰۱ در زیرساخت مشترک فرم‌ها
