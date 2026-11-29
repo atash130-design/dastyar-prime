@@ -177,3 +177,56 @@ class FindLinesTests(SimpleTestCase):
     def test_no_pair_in_unrelated_text(self):
         self.assertEqual(mrz.find_mrz_lines("hello world\nthis is not a passport"), [])
         self.assertEqual(mrz.find_mrz_lines(""), [])
+
+
+def make_line2(number, personal, dob="650421", expiry="300115"):
+    """خط ۲ با رقم‌های کنترل درست برای شماره‌های خیالی."""
+    number = number.ljust(9, "<")
+    personal = personal.ljust(14, "<")
+    body = (number + mrz.check_digit(number) + "UTO" + dob + mrz.check_digit(dob) + "M"
+            + expiry + mrz.check_digit(expiry) + personal + mrz.check_digit(personal))
+    comp = mrz.check_digit(body[0:10] + body[13:20] + body[21:43])
+    return body + comp
+
+
+class IdFieldOcrCorrectionTests(SimpleTestCase):
+    """docs/cto-answers-14.md D1: O→0 و I→1 روی شماره گذرنامه و شماره شخصی، فقط با رقم کنترل درست."""
+
+    TRUE = make_line2("X10203040", "0012345678")
+
+    def test_truth_line_is_valid(self):
+        r = parse(L1, self.TRUE)
+        self.assertTrue(r.valid, r.errors)
+        self.assertEqual((r.passport_number, r.personal_number), ("X10203040", "0012345678"))
+
+    def test_letter_o_and_i_in_passport_number_are_corrected(self):
+        for misread in ("XI0203040", "X1O203040", "X10203O40", "XIO203040"):
+            r = parse(L1, self.TRUE.replace("X10203040", misread, 1))
+            self.assertTrue(r.valid, (misread, r.errors))
+            self.assertEqual(r.passport_number, "X10203040")
+
+    def test_letter_o_and_i_in_personal_number_are_corrected(self):
+        for misread in ("O012345678", "00I2345678"):
+            r = parse(L1, self.TRUE[:28] + misread + self.TRUE[38:])
+            self.assertTrue(r.valid, (misread, r.errors))
+            self.assertEqual(r.personal_number, "0012345678")
+
+    def test_ambiguous_corrections_are_rejected_not_guessed(self):
+        # با چند حرف مشکوک، رقم کنترل ممکن است بیش از یک تفسیر را تأیید کند؛ حدس زده نمی‌شود
+        r = parse(L1, self.TRUE[:28] + "OOI2345678" + self.TRUE[38:])
+        self.assertFalse(r.valid)
+
+    def test_genuine_letters_o_and_i_are_kept(self):
+        real = make_line2("OI12345AB", "OIAB")
+        r = parse(L1, real)
+        self.assertTrue(r.valid, r.errors)
+        self.assertEqual((r.passport_number, r.personal_number), ("OI12345AB", "OIAB"))
+
+    def test_correction_that_does_not_fix_the_check_digit_is_rejected(self):
+        # حرف O به جای ۰ + رقم کنترل خراب: هیچ تصحیحی همه رقم‌ها را درست نمی‌کند
+        bad = list(self.TRUE.replace("X10203040", "XIO2O3O4O", 1))
+        bad[9] = str((int(bad[9]) + 3) % 10)
+        r = parse(L1, "".join(bad))
+        self.assertFalse(r.valid)
+        # مقدار تصحیح‌نشده و نامعتبر هرگز نتیجه معتبر نیست
+        self.assertEqual(r.passport_number, "XIO2O3O4O")

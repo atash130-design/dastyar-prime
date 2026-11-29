@@ -221,7 +221,7 @@
       {% else %}<p class="muted">تأیید و ذخیره نسخه نهایی با مسئول دفتر است.</p>{% endif %}
       {% for v in f1.versions %}
       <details class="file" style="display:block">
-        <summary>نسخه {{ v.number|fa }} — {{ v.saved_at|both_dates }} — {{ v.saved_by.get_full_name|default:v.saved_by.username }}</summary>
+        <summary>نسخه {{ v.number|fa }} — {{ v.saved_at|both_dates }} — {{ v.saved_role }}</summary>
         {% if v.pdf_file %}<div class="actions">
           <a class="button small primary" href="{% url 'form001_version_pdf' case.pk v.number %}">دانلود PDF برای چاپ</a>
           <a class="button small" href="{% url 'form001_version_pdf' case.pk v.number %}?inline=1" target="_blank" rel="noopener">باز کردن PDF</a>

@@ -258,3 +258,33 @@ class SuggestionsFromAValidReadingTests(Base):
         self.assertIn("خواندن گذرنامه", html)
         self.assertIn("suggested__first_en", html)  # پیش‌پُر و تأییدنشده
         self.assertEqual(Form001Draft.objects.get(case=self.case).first_en, "")
+
+
+class LatinSourceLabelTests(Base):
+    """D2 (docs/cto-answers-14.md): برچسب منبع پس از خواندن معتبر که نام را تأیید می‌کند."""
+
+    def test_valid_reading_matching_the_entered_name_records_the_reading_source(self):
+        self.customer.first_name_en, self.customer.last_name_en = "ANNA MARIA", "ERIKSSON"
+        self.customer.latin_name_source = self.customer.LATIN_FROM_PASSPORT_ENTRY
+        self.customer.save()
+        self.read_ok()
+        self.customer.refresh_from_db()
+        self.assertEqual(self.customer.latin_name_source, self.customer.LATIN_FROM_PASSPORT_READING)
+
+    def test_different_name_is_never_replaced_and_source_stays(self):
+        self.customer.first_name_en, self.customer.last_name_en = "ANNA", "SMITH"
+        self.customer.latin_name_source = self.customer.LATIN_FROM_PASSPORT_ENTRY
+        self.customer.save()
+        self.read_ok()
+        self.customer.refresh_from_db()
+        self.assertEqual((self.customer.last_name_en, self.customer.latin_name_source),
+                         ("SMITH", self.customer.LATIN_FROM_PASSPORT_ENTRY))
+
+    def test_dry_run_and_invalid_reading_do_not_change_the_source(self):
+        self.customer.first_name_en, self.customer.last_name_en = "ANNA MARIA", "ERIKSSON"
+        self.customer.latin_name_source = self.customer.LATIN_FROM_PASSPORT_ENTRY
+        self.customer.save()
+        self.post({"line1": L1, "line2": L2, "dry_run": True})
+        self.post({"line1": L1, "line2": L2[:-1] + "9"})
+        self.customer.refresh_from_db()
+        self.assertEqual(self.customer.latin_name_source, self.customer.LATIN_FROM_PASSPORT_ENTRY)

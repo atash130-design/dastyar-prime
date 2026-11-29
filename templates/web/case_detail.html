@@ -43,14 +43,14 @@
 
     <h3>مسئولان پرونده</h3>
     {% for a in assignments %}
-      <div class="file"><span>{{ a.membership.user.get_full_name|default:a.membership.user.username }} ({{ a.membership.get_role_display }})</span>
+      <div class="file"><span>{{ a.membership.get_role_display }}</span>
       {% if can_assign %}<form method="post" action="{% url 'case_assign' case.pk %}" class="inline-form">{% csrf_token %}<input type="hidden" name="membership" value="{{ a.membership_id }}"><button class="small danger" name="action" value="remove">برداشتن</button></form>{% endif %}
       </div>
     {% empty %}<p class="muted">پرونده به همکاری محول نشده است.</p>{% endfor %}
     {% if can_assign and colleagues %}
     <form method="post" action="{% url 'case_assign' case.pk %}" class="actions">
       {% csrf_token %}
-      <select name="membership" aria-label="انتخاب همکار" style="width:auto">{% for c in colleagues %}<option value="{{ c.pk }}">{{ c.user.get_full_name|default:c.user.username }}</option>{% endfor %}</select>
+      <select name="membership" aria-label="انتخاب همکار" style="width:auto">{% for c in colleagues %}<option value="{{ c.pk }}">{{ c.get_role_display }} {{ forloop.counter|fa }}</option>{% endfor %}</select>
       <button type="submit">محول کردن</button>
     </form>
     {% endif %}
@@ -177,11 +177,11 @@
 <section class="panel table-wrap">
   <h2>سابقه اقدامات</h2>
   <table>
-    <thead><tr><th>زمان</th><th>اقدام</th><th>انجام‌دهنده</th><th>نقش</th></tr></thead>
+    <thead><tr><th>زمان</th><th>اقدام</th><th>نقش</th></tr></thead>
     <tbody>
       {% for log in logs %}
-      <tr><td>{{ log.created_at|both_dates }} <span class="ltr">{{ log.created_at|clock }}</span></td><td>{{ log.title }}</td><td>{{ log.user.get_full_name|default:log.user.username }}</td><td>{{ log.get_role_display }}</td></tr>
-      {% empty %}<tr><td colspan="4"><div class="empty">سابقه‌ای ثبت نشده است.</div></td></tr>{% endfor %}
+      <tr><td>{{ log.created_at|both_dates }} <span class="ltr">{{ log.created_at|clock }}</span></td><td>{{ log.title }}</td><td>{{ log.get_role_display }}</td></tr>
+      {% empty %}<tr><td colspan="3"><div class="empty">سابقه‌ای ثبت نشده است.</div></td></tr>{% endfor %}
     </tbody>
   </table>
 </section>

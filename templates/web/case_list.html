@@ -11,7 +11,7 @@
     <label>مرحله<select name="status"><option value="">همه</option>{% for code, t in statuses %}<option value="{{ code }}" {% if filters.status == code %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
     <label>سال تشکیل (میلادی)<input name="year" inputmode="numeric" class="ltr" value="{{ filters.year }}" placeholder="۲۰۲۶"></label>
     {% if assignees %}
-    <label>مسئول<select name="assignee"><option value="">همه</option>{% for a in assignees %}<option value="{{ a.pk }}" {% if filters.assignee == a.pk|stringformat:"s" %}selected{% endif %}>{{ a.user.get_full_name|default:a.user.username }} ({{ a.get_role_display }})</option>{% endfor %}</select></label>
+    <label>مسئول<select name="assignee"><option value="">همه</option>{% for a in assignees %}<option value="{{ a.pk }}" {% if filters.assignee == a.pk|stringformat:"s" %}selected{% endif %}>{{ a.get_role_display }} {{ forloop.counter|fa }}</option>{% endfor %}</select></label>
     {% else %}
     <label>مرتب‌سازی<select name="sort"><option value="recent">جدیدترین</option><option value="name" {% if sort == 'name' %}selected{% endif %}>نام</option></select></label>
     {% endif %}

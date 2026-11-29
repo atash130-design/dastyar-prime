@@ -15,6 +15,7 @@ from django.db.models import Max
 
 from dastyar.cases.operations import can_edit_case, visible_cases
 from dastyar.core.access import Permission, log_action, require
+from dastyar.core.models import Membership
 from dastyar.documents import preview as doc_preview
 from dastyar.documents.models import DocumentAttachment
 from dastyar.officialforms import pdf as pdfkit
@@ -330,4 +331,10 @@ def approve_version(membership, case):
 
 def versions(membership, case):
     _require_view(membership, case)
-    return FormVersion.objects.filter(case=case, form_code=form001.FORM_CODE).select_related("saved_by")
+    rows = list(FormVersion.objects.filter(case=case, form_code=form001.FORM_CODE))
+    # فقط عنوان نقش نشان داده می‌شود، نه نام شخصی (docs/cto-answers-14.md، D5)
+    roles = {m.user_id: m.get_role_display() for m in
+             Membership.objects.filter(office=case.office, user_id__in={v.saved_by_id for v in rows})}
+    for v in rows:
+        v.saved_role = roles.get(v.saved_by_id, "همکار")
+    return rows

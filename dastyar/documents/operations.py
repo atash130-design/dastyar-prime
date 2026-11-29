@@ -336,6 +336,14 @@ def record_mrz_reading(membership, attachment, line1, line2, meta=None, dry_run=
         recognize_ms=_bounded_int(meta.get("recognize_ms")), total_ms=_bounded_int(meta.get("total_ms")),
         client_info=str(meta.get("client_info") or "")[:200], created_by=membership.user,
     )
+    # D2 (docs/cto-answers-14.md): خواندن معتبر که نام لاتین ثبت‌شده را عیناً تأیید می‌کند، منبع آن را «خواندن گذرنامه» می‌کند.
+    # نام لاتین هرگز با نامِ متفاوت جایگزین نمی‌شود؛ اختلاف فقط به‌صورت پیشنهاد نمایش داده می‌شود.
+    customer = case.customer
+    if (result.valid and result.names_reliable
+            and (customer.last_name_en, customer.first_name_en) == (result.surname, result.given_names)
+            and customer.latin_name_source != customer.LATIN_FROM_PASSPORT_READING):
+        customer.latin_name_source = customer.LATIN_FROM_PASSPORT_READING
+        customer.save(update_fields=["latin_name_source"])
     # در سابقه فقط نتیجه ثبت می‌شود، نه متن MRZ
     log_action(membership, "documents.mrz_read", case, attachment=attachment.pk, valid=result.valid, method=method,
                total_ms=reading.total_ms)

@@ -111,13 +111,35 @@ def _candidates(line2):
     elif len(line2) < LINE_LENGTH - 1:
         base.add(line2.ljust(LINE_LENGTH, "<"))
     fixed = set()
-    for cand in base:
-        if len(cand) != LINE_LENGTH:
+    for cand0 in base:
+        if len(cand0) != LINE_LENGTH:
             continue
-        fixed.add(cand)
-        fixed.add(_alpha_fixed(_digits_fixed(cand)))
-        fixed.add(_digits_fixed(cand))
+        for cand in _id_variants(cand0):
+            fixed.add(cand)
+            fixed.add(_alpha_fixed(_digits_fixed(cand)))
+            fixed.add(_digits_fixed(cand))
     return fixed
+
+
+# شماره گذرنامه و شماره شخصی ترکیبی از حرف و رقم‌اند؛ «O» و «I» ممکن است واقعی باشند.
+# پس هر زیرمجموعه از آن‌ها امتحان می‌شود و فقط تفسیری که رقم کنترل را درست کند برنده می‌شود (docs/cto-answers-14.md، D1)
+_ID_CONFUSABLE = {"O": "0", "I": "1"}
+_MAX_ID_POSITIONS = 10
+
+
+def _id_variants(line2):
+    spots = [i for i in range(LINE_LENGTH)
+             if (i < 9 or 28 <= i < 42) and line2[i] in _ID_CONFUSABLE]
+    if len(spots) > _MAX_ID_POSITIONS:
+        spots = spots[:_MAX_ID_POSITIONS]
+    out = set()
+    for mask in range(1 << len(spots)):
+        chars = list(line2)
+        for bit, i in enumerate(spots):
+            if mask >> bit & 1:
+                chars[i] = _ID_CONFUSABLE[chars[i]]
+        out.add("".join(chars))
+    return out
 
 
 def _plausible(line2, today=None):
