@@ -214,3 +214,54 @@ class WarningsAndPagesTests(Base):
         # ارسال مستقیم POST بدون مجوز چیزی عوض نمی‌کند
         self.client.post(reverse("fulfilment_shipment_add", args=[self.pk]), {"kind": "initial", "speed": "normal"})
         self.assertFalse(Shipment.objects.exists())
+
+
+class PrintTests(Base):
+    def test_every_print_page_renders_and_label_never_invents_an_address(self):
+        self.client.force_login(self.resp.user)
+        for kind in ("receipt", "checklist", "shipping", "label"):
+            r = self.client.get(reverse("print_page", args=[self.pk, kind]))
+            self.assertEqual(r.status_code, 200, kind)
+        label = self.client.get(reverse("print_page", args=[self.pk, "label"]))
+        self.assertContains(label, "نشانی فرستنده در تنظیمات دفتر وارد نشده است")
+        self.assertContains(label, "نشانی گیرنده در تنظیمات دفتر وارد نشده است")
+        self.assertEqual(self.client.get(reverse("print_page", args=[self.pk, "nope"])).status_code, 404)
+
+    def test_label_uses_the_addresses_the_office_entered_and_the_customer_form_address(self):
+        self.client.force_login(self.resp.user)
+        self.client.post(reverse("settings"), {"action": "office_addresses", "ship_from_address": "OFFICE LINE 1\nTORONTO ON",
+                                               "ship_to_address": "RECIPIENT LINE 1\nCITY ST 00000"})
+        page = self.client.get(reverse("print_page", args=[self.pk, "label"]))
+        self.assertContains(page, "OFFICE LINE 1")
+        self.assertContains(page, "RECIPIENT LINE 1")
+        from dastyar.passport_renewal.models import Form001Draft
+        Form001Draft.objects.update_or_create(case=self.case, defaults={"address": "123 EXAMPLE AVE", "city": "TORONTO", "province": "ON", "postal": "M5V 2T6"})
+        mine = self.client.get(reverse("print_page", args=[self.pk, "label"]) + "?to=customer")
+        self.assertContains(mine, "123 EXAMPLE AVE")
+        self.assertContains(mine, "M5V 2T6")
+
+    def test_office_addresses_are_editable_only_by_non_colleagues(self):
+        self.client.force_login(self.col.user)
+        r = self.client.post(reverse("settings"), {"action": "office_addresses", "ship_from_address": "X"})
+        self.assertEqual(r.status_code, 403)
+        self.office.refresh_from_db()
+        self.assertEqual(self.office.ship_from_address, "")
+
+    def test_receipt_is_finance_only_and_other_office_gets_404(self):
+        cases.assign_case(self.resp, self.case, self.col)
+        self.client.force_login(self.col.user)
+        self.assertEqual(self.client.get(reverse("print_page", args=[self.pk, "receipt"])).status_code, 403)
+        self.assertEqual(self.client.get(reverse("print_page", args=[self.pk, "checklist"])).status_code, 200)
+        other = f.responsible(f.office())
+        self.client.force_login(other.user)
+        self.assertEqual(self.client.get(reverse("print_page", args=[self.pk, "shipping"])).status_code, 404)
+
+    def test_document_print_waits_for_all_images_before_enabling_the_button(self):
+        from dastyar.documents import operations as docs
+        att = docs.upload_document(self.resp, self.case.documents.get(item__code="passport_bio_page"),
+                                   SimpleUploadedFile("p.jpg", jpeg(passport_image())))
+        self.client.force_login(self.resp.user)
+        page = self.client.get(reverse("print_page", args=[self.pk, "documents"]) + f"?attachment={att.pk}")
+        self.assertContains(page, 'id="print-btn" disabled')
+        self.assertContains(page, "data-print-img")
+        self.assertEqual(self.client.get(reverse("print_page", args=[self.pk, "documents"]) + "?attachment=x").status_code, 404)

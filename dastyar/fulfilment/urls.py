@@ -11,5 +11,6 @@ urlpatterns = [
     path("cases/<uuid:case_id>/fulfilment/letter/<int:letter_id>/file/", views.letter_file, name="fulfilment_letter_file"),
     path("cases/<uuid:case_id>/fulfilment/followup/", views.followup_add, name="fulfilment_followup_add"),
     path("cases/<uuid:case_id>/fulfilment/followup/<int:followup_id>/done/", views.followup_done, name="fulfilment_followup_done"),
+    path("cases/<uuid:case_id>/print/<str:kind>/", views.print_page, name="print_page"),
     path("followups/", views.followups, name="followups"),
 ]

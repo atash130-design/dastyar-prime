@@ -49,6 +49,9 @@
   </form>
   {% endif %}
 
+  <p class="actions"><a class="button" href="{% url 'print_page' case.pk 'shipping' %}">برگه ارسال (چاپ)</a>
+    <a class="button" href="{% url 'print_page' case.pk 'label' %}">لیبل UPS (چاپ)</a></p>
+
   <h3>نامه رفع نقص</h3>
   {% for l in ful.letters %}
   <p>{{ l.get_kind_display }} — {{ l.received_on|both_dates }}: {{ l.note }}{% if l.file %} — <a href="{% url 'fulfilment_letter_file' case.pk l.pk %}" target="_blank" rel="noopener">نامه</a>{% endif %}</p>

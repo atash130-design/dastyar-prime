@@ -17,6 +17,17 @@
   </form>
   <p class="muted">پیش‌فرض (تم اپ قدیمی): سبز <span class="ltr">#176A5B</span>، پس‌زمینه روشن <span class="ltr">#F4F6F5</span>، متن <span class="ltr">#243D42</span></p>
 </section>
+{% if can_office %}
+<section class="panel">
+  <h2>نشانی‌های برگه ارسال UPS</h2>
+  <p class="muted">این نشانی‌ها را خود دفتر وارد می‌کند و اپ هیچ نشانی‌ای را از پیش نمی‌گذارد. روی برگه لیبل، همان‌طور که اینجا نوشته‌اید چاپ می‌شود. نشانی گذرنامه جدید مشتری از فرم ۰۰۱ می‌آید.</p>
+  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="office_addresses">
+    <label>نشانی فرستنده (دفتر)<textarea name="ship_from_address" class="ltr" rows="4">{{ office.ship_from_address }}</textarea></label>
+    <label>نشانی گیرنده بسته اولیه (واشنگتن)<textarea name="ship_to_address" class="ltr" rows="4">{{ office.ship_to_address }}</textarea></label>
+    <div class="actions"><button class="primary" type="submit">ذخیره نشانی‌ها</button></div>
+  </form>
+</section>
+{% endif %}
 <script>
 document.querySelectorAll('[data-hex-for]').forEach(function (hex) {
   var color = document.getElementById(hex.dataset.hexFor);

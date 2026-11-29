@@ -1,0 +1,82 @@
+{% load dastyar %}<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }}</title>
+<style>
+  :root { color-scheme: light; }
+  body { font-family: Vazirmatn, "Noto Naskh Arabic", Tahoma, sans-serif; color: #1c1c1c; background: #fff; margin: 0; padding: 24px; line-height: 1.7; }
+  .bar { display: flex; gap: 8px; align-items: center; margin-bottom: 16px; }
+  .bar button, .bar a { font: inherit; padding: 6px 14px; border: 1px solid #176A5B; border-radius: 8px; background: #176A5B; color: #fff; text-decoration: none; cursor: pointer; }
+  .bar button:disabled { opacity: .5; cursor: not-allowed; }
+  h1 { font-size: 20px; margin: 0 0 4px; } h2 { font-size: 16px; margin: 18px 0 6px; }
+  table { border-collapse: collapse; width: 100%; } th, td { border: 1px solid #888; padding: 6px 8px; text-align: right; }
+  .meta { color: #444; margin-bottom: 12px; }
+  .box { border: 2px solid #1c1c1c; padding: 14px 18px; margin: 12px 0; min-height: 110px; white-space: pre-line; direction: ltr; text-align: left; font-size: 18px; }
+  .box small { display: block; font-size: 12px; color: #555; direction: rtl; text-align: right; }
+  .check { display: inline-block; width: 14px; height: 14px; border: 1.5px solid #1c1c1c; margin-left: 8px; vertical-align: middle; }
+  .page-img { max-width: 100%; page-break-after: always; display: block; margin: 0 auto 12px; }
+  .warn { border: 1px dashed #8B2E2E; color: #8B2E2E; padding: 8px 12px; }
+  @media print { .bar { display: none; } body { padding: 0; } }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button type="button" id="print-btn" {% if kind == "documents" %}disabled{% endif %}>چاپ</button>
+  <a href="{% url 'case_detail' case.pk %}">بازگشت به پرونده</a>
+  <span id="print-note" class="meta"></span>
+</div>
+<h1>{{ kind_title }}</h1>
+<div class="meta">{{ office.title }} — پرونده <bdi>{{ case.display_name|fa }}</bdi> — {{ case.customer.first_name_fa }} {{ case.customer.last_name_fa }} — {{ today|both_dates }}</div>
+
+{% if kind == "receipt" %}
+<h2>اقلام</h2>
+<table><thead><tr><th>قلم</th><th>مبلغ</th><th>ارز</th></tr></thead><tbody>
+{% for e in entries %}<tr><td>{{ e.get_kind_display }}{% if e.note %} — {{ e.note }}{% endif %}</td><td>{{ e.amount|money }}</td><td>{{ e.get_currency_display }}</td></tr>{% empty %}<tr><td colspan="3">قلمی ثبت نشده است.</td></tr>{% endfor %}
+</tbody></table>
+<h2>پرداخت‌های مشتری</h2>
+<table><thead><tr><th>تاریخ</th><th>مبلغ</th><th>ارز</th><th>روش</th></tr></thead><tbody>
+{% for p in payments %}<tr><td>{{ p.paid_on|both_dates }}</td><td>{{ p.amount|money }}</td><td>{{ p.get_currency_display }}</td><td>{{ p.get_method_display }}</td></tr>{% empty %}<tr><td colspan="4">پرداختی ثبت نشده است.</td></tr>{% endfor %}
+</tbody></table>
+<h2>مانده‌حساب (هر ارز جدا)</h2>
+<table><tbody>{% for cur, b in balances.items %}<tr><td>{% if cur == "CAD" %}دلار کانادا{% else %}دلار آمریکا (امانی){% endif %}</td><td>{{ b|money }}</td></tr>{% empty %}<tr><td>—</td></tr>{% endfor %}</tbody></table>
+{% elif kind == "checklist" %}
+<table><thead><tr><th></th><th>مدرک</th><th>الزام</th><th>وضعیت</th></tr></thead><tbody>
+{% for d in documents %}<tr><td><span class="check"></span></td><td>{{ d.item.title }}</td><td>{% if d.item.is_required %}اجباری{% else %}اختیاری{% endif %}</td><td>{{ d.get_status_display }}</td></tr>{% endfor %}
+</tbody></table>
+{% elif kind == "shipping" %}
+<h2>محتویات بسته</h2>
+<table><tbody>{% for c in contents %}<tr><td style="width:2em"><span class="check"></span></td><td>{{ c }}</td></tr>{% endfor %}</tbody></table>
+<h2>اطلاعات</h2>
+<table><tbody>
+<tr><td>کد رهگیری میخک</td><td class="ltr"><bdi>{{ registration.tracking_code|default:"—" }}</bdi></td></tr>
+{% for s in shipments %}<tr><td>{{ s.get_kind_display }}</td><td>{{ s.shipped_on|both_dates }} — <bdi class="ltr">{{ s.tracking_number|default:"—" }}</bdi></td></tr>{% endfor %}
+</tbody></table>
+{% elif kind == "label" %}
+<div class="bar" style="margin-top:0"><a href="?to=washington">بسته اولیه به واشنگتن</a><a href="?to=customer">گذرنامه جدید به مشتری</a></div>
+<div class="box"><small>فرستنده (From)</small>{% if from_address %}{{ from_address }}{% else %}<span style="color:#8B2E2E">نشانی فرستنده در تنظیمات دفتر وارد نشده است.</span>{% endif %}</div>
+<div class="box"><small>گیرنده (To) — {% if which == "customer" %}مشتری، از نشانی فرم ۰۰۱{% else %}واشنگتن{% endif %}</small>{% if to_address %}{{ to_address }}{% else %}<span style="color:#8B2E2E">{% if which == "customer" %}نشانی مشتری در فرم ۰۰۱ وارد نشده است.{% else %}نشانی گیرنده در تنظیمات دفتر وارد نشده است.{% endif %}</span>{% endif %}</div>
+<p class="meta">این برگه نشانی‌ها را برای ثبت در UPS آماده می‌کند؛ لیبل رسمی را UPS می‌سازد.</p>
+{% elif kind == "documents" %}
+{% for a in attachments %}
+  {% if a.stored_file.is_pdf %}<p class="warn">«{{ a.display_name }}» PDF است؛ صفحه‌هایش در پیش‌نمایش همین‌جا نمی‌آیند (فایل را از مدارک باز کنید و چاپ کنید).</p>
+  {% else %}<img class="page-img" data-print-img src="{% url 'attachment_file' case.pk a.pk %}" alt="{{ a.display_name }}">{% endif %}
+{% empty %}<p>مدرکی انتخاب نشده است.</p>{% endfor %}
+{% endif %}
+<script>
+(function () {
+  var btn = document.getElementById('print-btn');
+  btn.addEventListener('click', function () { window.print(); });
+  var imgs = Array.prototype.slice.call(document.querySelectorAll('[data-print-img]'));
+  if (!imgs.length) { btn.disabled = false; return; }
+  // دکمه چاپ فقط پس از بارگذاری کامل همه صفحات انتخاب‌شده فعال می‌شود (بند ۲۲)
+  var left = imgs.length, note = document.getElementById('print-note');
+  note.textContent = 'در حال بارگذاری صفحه‌ها…';
+  function one() { left--; if (left <= 0) { btn.disabled = false; note.textContent = ''; } }
+  imgs.forEach(function (im) {
+    if (im.complete && im.naturalWidth) one(); else { im.addEventListener('load', one); im.addEventListener('error', function () { note.textContent = 'بارگذاری یکی از صفحه‌ها ناموفق بود؛ صفحه را دوباره باز کنید.'; }); }
+  });
+})();
+</script>
+</body>
+</html>

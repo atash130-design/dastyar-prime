@@ -145,3 +145,60 @@ def followups(request):
     return render(request, "fulfilment/followups.html", {
         "page": "followups", "title": "پیگیری‌ها", "rows": rows, "today": today, "show_done": show_done,
     })
+
+
+# ---------- چاپ: رسید پرداخت، چک‌لیست مدارک، برگه ارسال، لیبل UPS، مدارک انتخاب‌شده (بند ۲۲) ----------
+
+PRINT_KINDS = {"receipt": "رسید پرداخت", "checklist": "چک‌لیست مدارک", "shipping": "برگه ارسال", "label": "لیبل UPS", "documents": "چاپ مدارک"}
+
+
+@member_required
+def print_page(request, case_id, kind):
+    from dastyar.core.access import Permission, scope_for
+    from dastyar.documents import operations as docs
+    from dastyar.documents.models import DocumentAttachment
+    from dastyar.finance import calc
+    from dastyar.passport_renewal.models import Form001Draft
+
+    if kind not in PRINT_KINDS:
+        raise Http404()
+    m = request.membership
+    try:
+        case = get_case(m, case_id)
+    except PermissionDenied:
+        raise Http404()
+    ctx = {"kind": kind, "kind_title": PRINT_KINDS[kind], "case": case, "office": m.office, "page": "case",
+           "title": f"{PRINT_KINDS[kind]} — {case.number}", "today": timezone.localdate()}
+    if kind == "receipt":
+        if scope_for(m, Permission.VIEW_FINANCE) is None:
+            raise PermissionDenied("رسید پرداخت برای نقش شما مجاز نیست.")
+        entries, payments = list(case.finance_entries.all()), list(case.customer_payments.all())
+        ctx.update(entries=[e for e in entries if e.is_active], payments=[p for p in payments if p.is_active],
+                   totals=calc.totals(entries), paid=calc.paid_totals(payments), balances=calc.balances(entries, payments))
+    elif kind == "checklist":
+        ctx["documents"] = list(docs.case_documents(m, case))
+    elif kind == "shipping":
+        ctx.update(shipments=list(Shipment.objects.filter(case=case, voided_at__isnull=True)),
+                   registration=MikhakRegistration.objects.filter(case=case).first(),
+                   contents=["کپی مدارک", "اصل گذرنامه منقضی‌شده", "دو قطعه عکس", "مانی‌اوردر", "فرم ۰۰۱", "لیبل UPS"])
+    elif kind == "label":
+        draft = Form001Draft.objects.filter(case=case).first()
+        which = request.GET.get("to", "washington")
+        customer_address = ""
+        if draft and any([draft.address, draft.city, draft.postal]):
+            unit = f", UNIT {draft.unit}" if draft.unit else ""
+            customer_address = f"{draft.address}{unit}\n{draft.city} {draft.province} {draft.postal}".strip()
+        ctx.update(which=which, to_address=customer_address if which == "customer" else m.office.ship_to_address,
+                   from_address=m.office.ship_from_address)
+    elif kind == "documents":
+        try:
+            ids = [int(i) for i in request.GET.getlist("attachment")]
+        except ValueError:
+            raise Http404()
+        docs.case_documents(m, case)
+        ctx["attachments"] = list(DocumentAttachment.objects.select_related("case_document__item", "stored_file")
+                                  .filter(case_document__case=case, pk__in=ids, set_aside_at__isnull=True).order_by("pk"))
+    from dastyar.core.access import log_action
+
+    log_action(m, "print.opened", case, kind=kind)
+    return render(request, "fulfilment/print.html", ctx)

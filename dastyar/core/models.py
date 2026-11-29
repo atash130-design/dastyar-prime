@@ -17,6 +17,9 @@ class Office(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     title = models.CharField("عنوان دفتر", max_length=200)
     is_active = models.BooleanField("فعال", default=True)
+    # نشانی‌های برگه لیبل UPS؛ خود دفتر وارد می‌کند. هیچ نشانی‌ای از پیش ساخته یا حدس زده نمی‌شود.
+    ship_from_address = models.TextField("نشانی فرستنده (دفتر)", blank=True)
+    ship_to_address = models.TextField("نشانی گیرنده بسته اولیه (واشنگتن)", blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

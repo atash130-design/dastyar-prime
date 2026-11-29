@@ -60,6 +60,8 @@ ACTION_TITLES = {
     "documents.reused": "استفاده مجدد از مدرک",
     "documents.set_aside": "کنار گذاشتن مدرک",
     "documents.jpg_exported": "خروجی JPG برای میخک",
+    "print.opened": "باز کردن صفحه چاپ",
+    "office.addresses_updated": "تغییر نشانی‌های برگه ارسال",
     "fulfilment.followup_reopened": "بازکردن دوباره پیگیری",
     "fulfilment.followup_done": "انجام پیگیری",
     "fulfilment.followup_added": "ثبت پیگیری",
@@ -627,6 +629,19 @@ def attachment_preview(request, case_id, attachment_id):
 @member_required
 def settings_view(request):
     theme, _ = UserTheme.objects.get_or_create(user=request.user)
+    m = request.membership
+    can_office = bool(m and m.role != Role.COLLEAGUE)
+    if request.method == "POST" and request.POST.get("action") == "office_addresses":
+        if not can_office:
+            raise PermissionDenied("این تنظیم برای نقش شما مجاز نیست.")
+        m.office.ship_from_address = request.POST.get("ship_from_address", "").strip()[:500]
+        m.office.ship_to_address = request.POST.get("ship_to_address", "").strip()[:500]
+        m.office.save(update_fields=["ship_from_address", "ship_to_address"])
+        from dastyar.core.access import log_action
+
+        log_action(m, "office.addresses_updated", m.office)
+        messages.success(request, "نشانی‌های برگه ارسال ذخیره شد.")
+        return redirect("settings")
     if request.method == "POST":
         if request.POST.get("action") == "reset":
             theme.reset()
@@ -640,7 +655,8 @@ def settings_view(request):
             return redirect("settings")
     else:
         form = ThemeForm(instance=theme)
-    return render(request, "web/settings.html", {"page": "settings", "title": "تنظیمات شخصی", "form": form})
+    return render(request, "web/settings.html", {"page": "settings", "title": "تنظیمات شخصی", "form": form,
+                                                  "can_office": can_office, "office": m.office if m else None})
 
 
 @member_required

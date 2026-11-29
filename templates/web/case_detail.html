@@ -141,7 +141,9 @@
     <section class="panel">
       <h2>خروجی JPG برای میخک</h2>
       <p class="muted">مدارک را در فهرست تیک بزنید. هر صفحه یک JPG کمتر از ۳۰۰ کیلوبایت می‌شود و اصل مدرک دست‌نخورده می‌ماند.</p>
-      <form id="export-form" method="post" action="{% url 'export_jpg' case.pk %}">{% csrf_token %}<button type="submit" class="primary">دانلود JPG انتخاب‌شده‌ها</button></form>
+      <form id="export-form" method="post" action="{% url 'export_jpg' case.pk %}">{% csrf_token %}<div class="actions"><button type="submit" class="primary">دانلود JPG انتخاب‌شده‌ها</button>
+        <button type="submit" formmethod="get" formaction="{% url 'print_page' case.pk 'documents' %}" formnovalidate>آماده‌سازی چاپ انتخاب‌شده‌ها</button>
+        <a class="button" href="{% url 'print_page' case.pk 'checklist' %}">چک‌لیست مدارک (چاپ)</a></div></form>
     </section>
     <section class="panel">
       <h2>شمارنده مدارک</h2>
