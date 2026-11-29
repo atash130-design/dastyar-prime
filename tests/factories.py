@@ -62,3 +62,21 @@ def customer(office, last_name_en="TESTSURNAME", last_name_fa="خانوادگی�
         # مشتری عادی: نام انگلیسی هنگام تشکیل پرونده از گذرنامه وارد شده است
         latin_name_source=Customer.LATIN_FROM_PASSPORT_ENTRY,
     )
+
+
+def walk_workflow(member, case, codes=None):
+    """همه وضعیت‌ها را با تأیید می‌گذراند؛ ارسال‌های واقعی (شرط «ارسال‌شده» و «بسته‌شده») مستقیم ثبت می‌شوند."""
+    import datetime
+
+    from dastyar.cases import operations as cases_ops
+    from dastyar.fulfilment.models import Shipment
+
+    for code in codes or case.workflow.codes()[1:]:
+        kind = {"sent": "initial", "closed": "new_passport"}.get(code)
+        if kind and not Shipment.objects.filter(case=case, kind=kind, voided_at__isnull=True).exists():
+            if kind == "new_passport" and not Shipment.objects.filter(case=case, kind="initial", voided_at__isnull=True).exists():
+                Shipment.objects.create(case=case, kind="initial", shipped_on=datetime.date.today(), speed="normal", created_by=member.user)
+            Shipment.objects.create(case=case, kind=kind, shipped_on=datetime.date.today(), tracking_number="1ZTEST",
+                                    speed="normal" if kind == "initial" else "", created_by=member.user)
+        case = cases_ops.approve_status_change(member, case, code)
+    return case

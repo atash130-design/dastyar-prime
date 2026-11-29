@@ -137,8 +137,7 @@ class NewCaseFlowTests(WebTestBase):
         existing.national_id = nid
         existing.save()
         # پرونده قبلی بسته شود تا اتصال به همان مشتری پرونده جدید بسازد
-        for code in self.case.workflow.codes()[1:]:
-            cases.approve_status_change(self.resp, self.case, code)
+        f.walk_workflow(self.resp, self.case)
         self.login(self.resp)
         r = self.post_new(national_id=nid)
         self.assertEqual(r.status_code, 200)

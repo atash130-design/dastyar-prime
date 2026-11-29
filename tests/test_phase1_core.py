@@ -152,8 +152,7 @@ class A04ReturningCustomerTests(TestCase):
         r = f.responsible(o)
         cust = f.customer(o, "GAMMA", "گاما")
         case, _ = ops.open_case(r, cust, f.passport_service())
-        for code in WORKFLOW.codes()[1:]:
-            case = ops.approve_status_change(r, case, code)
+        case = f.walk_workflow(r, case)
         self.assertFalse(case.is_open)
         second, created = ops.open_case(r, cust, f.passport_service())
         self.assertTrue(created)
@@ -170,8 +169,7 @@ class A15WorkflowTests(TestCase):
         self.assertEqual(case.status_title, "جدید")
         with self.assertRaises(ValidationError):
             ops.approve_status_change(r, case, "closed")
-        for code in WORKFLOW.codes()[1:]:
-            case = ops.approve_status_change(r, case, code)
+        case = f.walk_workflow(r, case)
         self.assertEqual(case.status_title, "بسته‌شده")
         self.assertEqual(case.status_approvals.count(), 6)
         self.assertTrue(ActionLog.objects.filter(action="case.status_changed").count() == 6)

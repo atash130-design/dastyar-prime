@@ -227,8 +227,7 @@ class ReuseTests(_MediaMixin, TestCase):
         a = docs.upload_document(resp, self.doc(first, "birth_certificate"), upload())
         docs.approve_page(resp, a)
         docs.change_status(resp, self.doc(first, "birth_certificate"), DocumentStatus.APPROVED)
-        for code in first.workflow.codes()[1:]:
-            first = cases.approve_status_change(resp, first, code)
+        first = f.walk_workflow(resp, first)
         second, _ = cases.open_case(resp, cust, f.passport_service())
         self.assertIn(a.stored_file, docs.reusable_files(resp, second))
         before = StoredFile.objects.count()
