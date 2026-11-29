@@ -1,9 +1,9 @@
 {% extends "base.html" %}{% load dastyar %}
-{% block breadcrumb %}<a href="{% url 'case_list' %}">پرونده‌ها</a> / <bdi>{{ case.number }}</bdi>{% endblock %}
+{% block breadcrumb %}<a href="{% url 'case_list' %}">پرونده‌ها</a> / <bdi>{{ case.number|fa }}</bdi>{% endblock %}
 {% block content %}
 <section class="case-banner">
   <div>
-    <div class="number"><bdi>{{ case.display_name }}</bdi></div>
+    <div class="number"><bdi>{{ case.display_name|fa }}</bdi></div>
     <div>{{ case.customer.first_name_fa }} {{ case.customer.last_name_fa }} · {{ case.service.title }}</div>
     <div class="muted">تشکیل: {{ case.created_at|both_dates }}</div>
   </div>
@@ -180,7 +180,7 @@
     <thead><tr><th>زمان</th><th>اقدام</th><th>انجام‌دهنده</th><th>نقش</th></tr></thead>
     <tbody>
       {% for log in logs %}
-      <tr><td>{{ log.created_at|both_dates }} <span class="ltr">{{ log.created_at|time:"H:i" }}</span></td><td>{{ log.title }}</td><td>{{ log.user.get_full_name|default:log.user.username }}</td><td>{{ log.get_role_display }}</td></tr>
+      <tr><td>{{ log.created_at|both_dates }} <span class="ltr">{{ log.created_at|clock }}</span></td><td>{{ log.title }}</td><td>{{ log.user.get_full_name|default:log.user.username }}</td><td>{{ log.get_role_display }}</td></tr>
       {% empty %}<tr><td colspan="4"><div class="empty">سابقه‌ای ثبت نشده است.</div></td></tr>{% endfor %}
     </tbody>
   </table>

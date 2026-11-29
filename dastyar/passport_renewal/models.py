@@ -102,6 +102,11 @@ class Form001Draft(models.Model):
         verbose_name="تصویر مدرک اقامت",
     )
     residence_image_omitted = models.BooleanField("خالی‌ماندن قاب تصویر تأیید شد", default=False)
+    # انتخاب نیمه بالا یا پایین تصویر (بند ۴۴)؛ جلو یا پشت کارت با انتخاب همان صفحه مدرک است.
+    residence_image_crop = models.CharField(
+        "بخشی از تصویر", max_length=8, default="full",
+        choices=[("full", "کل تصویر"), ("top", "نیمه بالا"), ("bottom", "نیمه پایین")],
+    )
 
     # فیلدهای اجباری که خالی‌ماندنشان صریحاً تأیید شده (بند ۳۸)
     confirmed_blank = models.JSONField(default=list, blank=True)

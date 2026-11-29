@@ -13,6 +13,7 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 
 from dastyar.core import jalali
+from dastyar.core.digits import to_latin, to_persian
 from dastyar.customers.validators import is_valid_national_id, normalize_digits
 from dastyar.officialforms.registry import FieldSpec, FormDefinition, register
 
@@ -35,9 +36,9 @@ FIELDS = (
     FieldSpec("last_en", "Last Name (انگلیسی)", "identity", ltr=True),
     FieldSpec("father", "نام پدر", "identity"),
     FieldSpec("father_en", "Father's Name (انگلیسی)", "identity", ltr=True),
-    FieldSpec("national_id", "کد ملی", "identity", ltr=True),
-    FieldSpec("birth_number", "شماره شناسنامه", "identity", ltr=True),
-    FieldSpec("birth_date", "تاریخ تولد (شمسی)", "identity", ltr=True, help="سال/ماه/روز، مثل ۱۳۶۵/۰۴/۲۱"),
+    FieldSpec("national_id", "کد ملی", "identity", ltr=True, numeric=True),
+    FieldSpec("birth_number", "شماره شناسنامه", "identity", ltr=True, numeric=True),
+    FieldSpec("birth_date", "تاریخ تولد (شمسی)", "identity", ltr=True, help="سال/ماه/روز، مثل ۱۳۶۵/۰۴/۲۱", numeric=True),
     FieldSpec("birth_place", "محل تولد", "identity"),
     FieldSpec("issue_place", "محل صدور", "identity"),
     FieldSpec("gender", "جنسیت", "identity", choices=Gender.choices),
@@ -46,8 +47,8 @@ FIELDS = (
     FieldSpec("city", "City", "contact", ltr=True),
     FieldSpec("province", "State / Province", "contact", ltr=True),
     FieldSpec("postal", "Zip / Postal code", "contact", ltr=True),
-    FieldSpec("phone", "Cell Phone", "contact", ltr=True),
-    FieldSpec("home_phone", "Home Phone", "contact", required=False, ltr=True),
+    FieldSpec("phone", "Cell Phone", "contact", ltr=True, numeric=True),
+    FieldSpec("home_phone", "Home Phone", "contact", required=False, ltr=True, numeric=True),
     FieldSpec("email", "Email", "contact", ltr=True),
     FieldSpec("residence_type", "نوع اقامت", "residence", choices=ResidenceType.choices),
     FieldSpec("residence_other", "توضیح اقامت (غیره)", "residence"),
@@ -58,15 +59,16 @@ FIELDS = (
     FieldSpec("education", "آخرین مدرک تحصیلی", "extra", choices=Education.choices),
     FieldSpec("military", "وضعیت مشمولیت (آقایان)", "extra", choices=Military.choices),
     FieldSpec("last_exit_date", "تاریخ آخرین خروج از ایران (شمسی)", "extra", ltr=True,
-              help="دستی؛ اگر چند مهر هست، آخرین مهر قرمز خروج (مهر آبی نه)"),
+              help="دستی؛ اگر چند مهر هست، آخرین مهر قرمز خروج (مهر آبی نه)", numeric=True),
     FieldSpec("last_exit_border", "آخرین مرز خروج از ایران", "extra"),
     FieldSpec("last_exit_border_other", "نام مرز (سایر)", "extra"),
-    FieldSpec("form_date", "تاریخ فرم (شمسی)", "extra", ltr=True),
+    FieldSpec("form_date", "تاریخ فرم (شمسی)", "extra", ltr=True, numeric=True),
 )
 
 FIELD_KEYS = tuple(f.key for f in FIELDS)
 SHAMSI_FIELDS = ("birth_date", "last_exit_date", "form_date")
 LATIN_NAME_FIELDS = ("first_en", "last_en", "father_en")
+LATIN_BOX_COUNT = 20  # تعداد خانه‌های هر ردیف نام لاتین در قالب ۲۰۲۲
 
 
 def visible_fields(data):
@@ -101,8 +103,22 @@ def parse_shamsi(value):
     return tuple(int(x) for x in m.groups())
 
 
+NUMERIC_FIELDS = tuple(f.key for f in FIELDS if f.numeric)
+# اعداد مربوط به نشانی (خیابان، واحد، شهر، استان، کد پستی) همیشه لاتین‌اند، هم در اپ هم روی فرم چاپی
+# (دستور صاحب کار، بعد از جواب CTO دور پنجم). ورودی فارسی هنگام ذخیره به لاتین تبدیل می‌شود.
+LATIN_DIGIT_FIELDS = ("address", "unit", "city", "province", "postal")
+
+
+def display_value(key, value):
+    """مقدار برای نمایش به صاحب کار: فیلدهای عددی با ارقام فارسی؛ ذخیره همیشه لاتین است."""
+    value = "" if value is None else str(value)
+    return to_persian(value) if key in NUMERIC_FIELDS else value
+
+
 def normalize(key, value):
     value = (value or "").strip()
+    if key in NUMERIC_FIELDS or key in LATIN_DIGIT_FIELDS:
+        value = to_latin(value).strip()  # ورودی فارسی یا عربی یا لاتین ← ذخیره لاتین
     if key in LATIN_NAME_FIELDS:
         return re.sub(r"\s+", " ", value).upper()
     if key in ("national_id", "birth_number"):
@@ -170,6 +186,9 @@ def validate(data):
     for key in LATIN_NAME_FIELDS:
         if value(key) and not _LATIN_NAME.match(value(key)):
             errors[key] = "فقط حروف انگلیسی (مطابق گذرنامه) وارد کنید."
+        elif len(value(key)) > LATIN_BOX_COUNT:
+            # رفتار نام‌های بلندتر از خانه‌های قالب رسمی هنوز تعیین نشده است (open-items)؛ حدس زده نمی‌شود.
+            errors[key] = f"بیش از {to_persian(LATIN_BOX_COUNT)} حرف است و در خانه‌های قالب رسمی جا نمی‌شود."
 
     if value("address") and _PO_BOX.search(value("address")):
         errors["address"] = "نشانی صندوق پستی پذیرفته نیست؛ نشانی محل سکونت را وارد کنید."

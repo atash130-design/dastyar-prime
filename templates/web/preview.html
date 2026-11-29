@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% load dastyar %}
-{% block breadcrumb %}<a href="{% url 'case_detail' case.pk %}?tab=documents"><bdi>{{ case.number }}</bdi> / مدارک</a>{% endblock %}
+{% block breadcrumb %}<a href="{% url 'case_detail' case.pk %}?tab=documents"><bdi>{{ case.number|fa }}</bdi> / مدارک</a>{% endblock %}
 {% block content %}
 <div class="heading">
   <div><h1 style="font-size:20px">{{ attachment.display_name|bidi }}</h1><p class="muted">نام اصلی فایل: {{ attachment.stored_file.original_name|default:"—" }}</p></div>

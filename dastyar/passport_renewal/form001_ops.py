@@ -6,16 +6,21 @@
 - تأیید خالی‌ماندن، تأیید پیشنهادهای نیازمند بررسی و ذخیره نسخه نهایی: فقط مسئول دفتر.
 """
 
+import hashlib
+
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.files.base import ContentFile
 from django.db import transaction
 from django.db.models import Max
 
 from dastyar.cases.operations import can_edit_case, visible_cases
 from dastyar.core.access import Permission, log_action, require
+from dastyar.documents import preview as doc_preview
 from dastyar.documents.models import DocumentAttachment
+from dastyar.officialforms import pdf as pdfkit
 from dastyar.officialforms.models import FormVersion
 
-from . import borders, form001
+from . import borders, form001, form001_pdf
 from .models import Form001Draft, PERMANENT_TYPES
 
 RESIDENCE_IMAGE_ITEMS = ("residence",)
@@ -137,7 +142,7 @@ def set_confirmed_blank(membership, case, key, confirmed):
     return draft
 
 
-def set_residence_image(membership, case, attachment=None, omitted=False):
+def set_residence_image(membership, case, attachment=None, omitted=False, crop="full"):
     """تصویر قاب سمت چپ (بند ۴۴). خالی‌ماندن قاب فقط با تأیید صریح مسئول دفتر."""
     if omitted:
         _require_approver(membership, case)
@@ -146,7 +151,10 @@ def set_residence_image(membership, case, attachment=None, omitted=False):
     if attachment is not None and not residence_image_choices(case).filter(pk=attachment.pk).exists():
         raise PermissionDenied("این تصویر از مدارک اقامت همین پرونده نیست.")
     draft = Form001Draft.objects.get_or_create(case=case)[0]
+    if crop not in ("full", "top", "bottom"):
+        raise ValidationError("بخش تصویر نامعتبر است.")
     draft.residence_image = attachment
+    draft.residence_image_crop = crop
     draft.residence_image_omitted = bool(omitted) and attachment is None
     draft.updated_by = membership.user
     draft.save()
@@ -192,7 +200,38 @@ def snapshot(draft):
         values["last_exit_border_printed"] = values["last_exit_border"]
     values["residence_image_attachment"] = draft.residence_image_id
     values["residence_image_omitted"] = draft.residence_image_omitted
+    values["residence_image_crop"] = draft.residence_image_crop
     return values
+
+
+def _residence_image_bytes(draft):
+    """بایت‌های تصویر قاب؛ PDF مدرک اقامت صفحه اولش به تصویر تبدیل می‌شود."""
+    attachment = draft.residence_image
+    if attachment is None or attachment.set_aside_at is not None:
+        return None
+    stored = attachment.stored_file
+    if stored.is_pdf:
+        return doc_preview.render_pdf_page_png(stored, 0, width=1400)
+    with stored.working_file.open("rb") as fh:
+        return fh.read()
+
+
+def _build_pdf(draft):
+    return form001_pdf.build_pdf(snapshot(draft), _residence_image_bytes(draft), draft.residence_image_crop)
+
+
+def preview_png(membership, case, width=1100):
+    """پیش‌نمایش پیش‌نویس جاری؛ از همان تابع ساخت PDF نسخه تأییدشده استفاده می‌کند (بند ۱۰۳)."""
+    draft = get_draft(membership, case)
+    return pdfkit.render_png(_build_pdf(draft), width=width)
+
+
+def version_pdf(membership, case, number):
+    _require_view(membership, case)
+    try:
+        return FormVersion.objects.get(case=case, form_code=form001.FORM_CODE, number=number)
+    except FormVersion.DoesNotExist:
+        raise PermissionDenied("نسخه یافت نشد.")
 
 
 def approve_version(membership, case):
@@ -204,15 +243,22 @@ def approve_version(membership, case):
         if not st["ready"]:
             raise ValidationError("فرم هنوز آماده ذخیره نیست؛ موارد فهرست‌شده را برطرف کنید.")
         last = FormVersion.objects.filter(case=case, form_code=form001.FORM_CODE).aggregate(n=Max("number"))["n"] or 0
-        version = FormVersion.objects.create(
+        # بدون قالب رسمی معتبر یا اگر متنی جا نشود، نسخه ذخیره نمی‌شود (خروجی غیررسمی ساخته نمی‌شود).
+        pdf_bytes = _build_pdf(draft)
+        values = snapshot(draft)
+        version = FormVersion(
             case=case,
             form_code=form001.FORM_CODE,
             template_label=form001.DEFINITION.template_label,
             number=last + 1,
-            data=snapshot(draft),
+            data=values,
             confirmed_blank=st["blank_confirmed"],
             saved_by=membership.user,
+            pdf_sha256=hashlib.sha256(pdf_bytes).hexdigest(),
+            template_sha256=form001_pdf.TEMPLATE_SHA256,
         )
+        version.pdf_file.save(form001_pdf.output_filename(values), ContentFile(pdf_bytes), save=False)
+        version.save()
         log_action(membership, "form001.version_saved", case, number=version.number)
     return version
 

@@ -21,6 +21,7 @@ from django.views.decorators.http import require_POST
 from dastyar.cases import operations as cases
 from dastyar.cases.models import Case
 from dastyar.core.access import FULL, Permission, scope_for
+from dastyar.core.digits import to_latin, to_persian
 from dastyar.core.models import ActionLog, Membership, Role, UserTheme
 from dastyar.customers import operations as customers
 from dastyar.customers.models import Customer
@@ -138,7 +139,9 @@ def today(request):
 def case_list(request, search_mode=False):
     m = request.membership
     qs = cases.visible_cases(m).select_related("customer", "service")
-    q = request.GET.get("q", "").strip()
+    q_typed = request.GET.get("q", "").strip()
+    # قانون اعداد: ارقام فارسی و عربی هنگام جست‌وجو به لاتین (مثل ذخیره‌سازی) تبدیل می‌شوند.
+    q = to_latin(q_typed)
     if q:
         digits = "".join(ch for ch in q if ch.isdigit())
         # جواب CTO دور سوم: فاصله‌ها (و نیم‌فاصله) در جست‌وجو نادیده گرفته می‌شوند.
@@ -165,7 +168,7 @@ def case_list(request, search_mode=False):
     filters = {
         "service": request.GET.get("service", ""),
         "status": request.GET.get("status", ""),
-        "year": request.GET.get("year", ""),
+        "year": to_latin(request.GET.get("year", "")),
         "assignee": request.GET.get("assignee", ""),
         "incomplete": request.GET.get("incomplete", ""),
         "open": request.GET.get("open", "" if search_mode else "1"),
@@ -200,7 +203,7 @@ def case_list(request, search_mode=False):
         "title": "جست‌وجوی پرونده‌ها" if search_mode else "پرونده‌ها",
         "search_mode": search_mode,
         "cases": qs.distinct()[:200],
-        "q": q,
+        "q": q_typed,
         "filters": filters,
         "sort": sort,
         "services": services,
@@ -258,7 +261,7 @@ def case_new(request):
                 messages.error(request, _error_text(exc))
             else:
                 if created:
-                    messages.success(request, f"پرونده {case.number} تشکیل شد.")
+                    messages.success(request, f"پرونده {to_persian(case.number)} تشکیل شد.")
                 else:
                     messages.warning(request, "برای این مشتری و این خدمت پرونده باز وجود دارد؛ همان پرونده باز شد.")
                 return redirect(reverse("case_detail", args=[case.pk]) + "?tab=documents")
@@ -294,7 +297,7 @@ def case_detail(request, case_id):
     next_steps = [(code, workflow.title_of(code)) for code in workflow.allowed_next(case.status)]
     ctx = {
         "page": "case",
-        "title": case.number,
+        "title": to_persian(case.number),
         "case": case,
         "tab": tab,
         "tabs": TABS,
@@ -326,7 +329,13 @@ def case_detail(request, case_id):
             ctx["reusable"] = [f for f in docs.reusable_files(m, case) if f.pk not in used]
     elif tab == "profile":
         c = case.customer
-        ctx["customer_form"] = CustomerForm(initial={f: getattr(c, f) for f in customers.EDITABLE_FIELDS})
+        # ذخیره لاتین، نمایش فارسی: ارقام در فیلدهای فرم مشخصات فارسی نشان داده می‌شوند.
+        ctx["customer_form"] = CustomerForm(
+            initial={
+                f: (to_persian(getattr(c, f)) if f in ("national_id", "phone_mobile", "phone_home") else getattr(c, f))
+                for f in customers.EDITABLE_FIELDS
+            }
+        )
         panel = case.service.definition.profile_panel
         if panel is not None:
             ctx["service_panel_template"], panel_ctx = panel(request, m, case)

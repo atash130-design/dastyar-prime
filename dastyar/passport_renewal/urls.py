@@ -9,4 +9,7 @@ urlpatterns = [
     path("cases/<uuid:case_id>/form001/blank/", views.blank, name="form001_blank"),
     path("cases/<uuid:case_id>/form001/image/", views.image, name="form001_image"),
     path("cases/<uuid:case_id>/form001/approve/", views.approve, name="form001_approve"),
+    path("cases/<uuid:case_id>/form001/preview.png", views.preview, name="form001_preview"),
+    path("cases/<uuid:case_id>/form001/versions/<int:number>/pdf/", views.version_pdf, name="form001_version_pdf"),
+    path("cases/<uuid:case_id>/form001/versions/<int:number>/preview.png", views.version_preview, name="form001_version_preview"),
 ]

@@ -9,7 +9,7 @@
     <label>جست‌وجو<input name="q" value="{{ q }}" placeholder="نام، تلفن، شماره پرونده…"></label>
     <label>خدمت<select name="service"><option value="">همه</option>{% for s in services %}<option value="{{ s.code }}" {% if filters.service == s.code %}selected{% endif %}>{{ s.title }}</option>{% endfor %}</select></label>
     <label>مرحله<select name="status"><option value="">همه</option>{% for code, t in statuses %}<option value="{{ code }}" {% if filters.status == code %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
-    <label>سال تشکیل (میلادی)<input name="year" inputmode="numeric" class="ltr" value="{{ filters.year }}" placeholder="2026"></label>
+    <label>سال تشکیل (میلادی)<input name="year" inputmode="numeric" class="ltr" value="{{ filters.year }}" placeholder="۲۰۲۶"></label>
     {% if assignees %}
     <label>مسئول<select name="assignee"><option value="">همه</option>{% for a in assignees %}<option value="{{ a.pk }}" {% if filters.assignee == a.pk|stringformat:"s" %}selected{% endif %}>{{ a.user.get_full_name|default:a.user.username }} ({{ a.get_role_display }})</option>{% endfor %}</select></label>
     {% else %}
@@ -30,10 +30,10 @@
     {% for c in cases %}
       <tr>
         <td><a href="{% url 'case_detail' c.pk %}">{{ c.customer.first_name_fa }} {{ c.customer.last_name_fa }}</a></td>
-        <td class="ltr"><bdi>{{ c.display_name }}</bdi></td>
+        <td class="ltr"><bdi>{{ c.display_name|fa }}</bdi></td>
         <td>{{ c.service.title }}</td>
         <td>{{ c.created_at|both_dates }}</td>
-        <td class="ltr">{{ c.customer.phone_mobile|default:c.customer.phone_home }}</td>
+        <td class="ltr">{{ c.customer.phone_mobile|default:c.customer.phone_home|fa }}</td>
         <td><span class="tag {% if not c.is_open %}grey{% endif %}">{{ c.status_title }}</span></td>
       </tr>
     {% empty %}

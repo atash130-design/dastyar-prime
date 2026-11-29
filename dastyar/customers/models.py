@@ -37,7 +37,10 @@ class Customer(models.Model):
         ]
 
     def save(self, *args, **kwargs):
+        # ذخیره لاتین (قانون اعداد)؛ نمایش فارسی در لایه رابط کاربری است.
         self.national_id = normalize_digits(self.national_id)
+        self.phone_mobile = normalize_digits(self.phone_mobile)
+        self.phone_home = normalize_digits(self.phone_home)
         super().save(*args, **kwargs)
 
     def __str__(self):

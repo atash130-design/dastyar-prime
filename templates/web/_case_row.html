@@ -1,5 +1,5 @@
 {% load dastyar %}<a class="case-row" href="{% url 'case_detail' c.pk %}">
   <span><strong>{{ c.customer.first_name_fa }} {{ c.customer.last_name_fa }}</strong>
-  <span class="muted"><bdi>{{ c.display_name }}</bdi> · {{ c.service.title }} · {{ c.created_at|shamsi }}</span></span>
+  <span class="muted"><bdi>{{ c.display_name|fa }}</bdi> · {{ c.service.title }} · {{ c.created_at|shamsi }}</span></span>
   <span class="tag {% if not c.is_open %}grey{% endif %}">{{ c.status_title }}</span>
 </a>

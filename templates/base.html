@@ -52,7 +52,7 @@
 <main>
   <header class="topbar">
     <div class="breadcrumb">{% block breadcrumb %}{{ title }}{% endblock %}</div>
-    <div class="dates"><span>{{ today_shamsi }}</span><span class="sep">|</span><span class="ltr">{{ today_gregorian }}</span></div>
+    <div class="dates"><span>{{ today_shamsi }}</span><span class="sep">|</span><span class="ltr">{{ today_gregorian|fa }}</span></div>
   </header>
   {% if messages %}
   <ul class="messages" role="status">

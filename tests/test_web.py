@@ -11,6 +11,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from dastyar.cases import operations as cases
+from dastyar.core.digits import to_persian
 from dastyar.cases.models import Case
 from dastyar.core.models import UserTheme
 from dastyar.documents import operations as docs
@@ -98,19 +99,19 @@ class PagesTests(WebTestBase):
         self.case.customer.save()
         self.login(self.resp)
         r = self.client.get(reverse("case_search"), {"q": self.case.number})
-        self.assertContains(r, self.case.number)
+        self.assertContains(r, to_persian(self.case.number))
         r = self.client.get(reverse("case_search"), {"q": "5550199"})
-        self.assertContains(r, self.case.number)
+        self.assertContains(r, to_persian(self.case.number))
         r = self.client.get(reverse("case_search"), {"q": "NOSUCHNAME"})
-        self.assertNotContains(r, self.case.number)
+        self.assertNotContains(r, to_persian(self.case.number))
 
     def test_search_ignores_spaces_in_names(self):
         c, _ = cases.open_case(self.resp, f.customer(self.office, "MIRZAEI RAD", "میرزایی راد"), f.passport_service())
         self.login(self.resp)
         for q in ("میرزاییراد", "میرزایی راد", "میرزایی‌راد", "MIRZAEIRAD", "mirzaei rad", "میرزاییراد-0002"):
-            self.assertContains(self.client.get(reverse("case_search"), {"q": q}), "میرزایی راد-0002", msg_prefix=q)
+            self.assertContains(self.client.get(reverse("case_search"), {"q": q}), "میرزایی راد-۰۰۰۲", msg_prefix=q)
         r = self.client.get(reverse("case_search"), {"q": "NOSUCHNAME"})
-        self.assertNotContains(r, self.case.number)
+        self.assertNotContains(r, to_persian(self.case.number))
 
 
 class NewCaseFlowTests(WebTestBase):
@@ -172,13 +173,13 @@ class AccessTests(WebTestBase):
             self.assertEqual(self.client.get(url).status_code, 404, url)
         r = self.client.post(reverse("case_status", args=[self.case.pk]), {"to_status": "awaiting_documents"})
         self.assertEqual(r.status_code, 404)
-        self.assertNotContains(self.client.get(reverse("case_list")), self.case.number)
+        self.assertNotContains(self.client.get(reverse("case_list")), to_persian(self.case.number))
 
     def test_A02_colleague_sees_only_assigned(self):
         col = f.colleague(self.office)
         self.login(col)
         self.assertEqual(self.client.get(reverse("case_detail", args=[self.case.pk])).status_code, 404)
-        self.assertNotContains(self.client.get(reverse("today")), self.case.number)
+        self.assertNotContains(self.client.get(reverse("today")), to_persian(self.case.number))
         cases.assign_case(self.resp, self.case, col)
         self.assertEqual(self.client.get(reverse("case_detail", args=[self.case.pk])).status_code, 200)
 

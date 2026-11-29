@@ -1,15 +1,11 @@
 """تبدیل تاریخ میلادی به شمسی و نمایش ارقام فارسی (بدون وابستگی خارجی)."""
 
-PERSIAN_DIGITS = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
+from .digits import to_persian as to_persian_digits  # noqa: F401  (تنها تابع تبدیل: core/digits.py)
 
 MONTHS = (
     "فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور",
     "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند",
 )
-
-
-def to_persian_digits(value):
-    return str(value).translate(PERSIAN_DIGITS)
 
 
 def gregorian_to_jalali(gy, gm, gd):

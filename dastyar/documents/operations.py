@@ -11,6 +11,7 @@ from django.utils import timezone
 from dastyar.cases.operations import can_edit_case, visible_cases
 from dastyar.cases.signals import case_opened
 from dastyar.core.access import Permission, log_action, require
+from dastyar.core.digits import to_persian
 from dastyar.core.models import Role
 
 from . import files
@@ -341,6 +342,6 @@ def missing_documents_text(membership, case):
     if not missing:
         return "همه مدارک اجباری دریافت شده است."
     lines = ["لطفاً مدارک زیر را ارسال کنید:"]
-    lines += [f"{n}. {title}" for n, title in enumerate(missing, start=1)]
+    lines += [f"{to_persian(n)}. {title}" for n, title in enumerate(missing, start=1)]
     return "\n".join(lines)
 

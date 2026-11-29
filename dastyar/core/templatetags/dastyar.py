@@ -5,15 +5,15 @@ from django.utils import timezone
 from django.utils.html import escape
 from django.utils.safestring import mark_safe
 
-from dastyar.core import jalali
+from dastyar.core import digits, jalali
 
 register = template.Library()
 
 
 @register.filter
 def fa(value):
-    """نمایش عدد با ارقام فارسی."""
-    return jalali.to_persian_digits("" if value is None else value)
+    """نمایش عدد با ارقام فارسی (تابع مشترک: core/digits.py)."""
+    return digits.to_persian(value)
 
 
 @register.filter
@@ -32,7 +32,7 @@ def both_dates(value):
         return ""
     if hasattr(value, "hour"):
         value = timezone.localtime(value).date()
-    return mark_safe(f'{jalali.jalali_numeric(value)} — <bdi dir="ltr">{value.isoformat()}</bdi>')
+    return mark_safe(f'{jalali.jalali_numeric(value)} — <bdi dir="ltr">{digits.to_persian(value.isoformat())}</bdi>')
 
 
 _LATIN_RUN = re.compile(r"[A-Za-z0-9][A-Za-z0-9.\-_]*")
@@ -48,3 +48,21 @@ def bidi(value):
 @register.filter
 def get_item(mapping, key):
     return mapping.get(key, key) if hasattr(mapping, "get") else key
+
+
+@register.filter
+def clock(value):
+    """ساعت و دقیقه با ارقام فارسی."""
+    if not value:
+        return ""
+    if hasattr(value, "hour"):
+        value = timezone.localtime(value)
+    return digits.to_persian(value.strftime("%H:%M"))
+
+
+@register.filter
+def numeric_field(value, key):
+    """مقدار فیلد فرم ۰۰۱ برای نمایش: عددی‌ها فارسی، بقیه همان‌طور که هستند."""
+    from dastyar.passport_renewal import form001
+
+    return form001.display_value(key, value)

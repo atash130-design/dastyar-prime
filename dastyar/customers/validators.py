@@ -2,11 +2,12 @@
 
 from django.core.exceptions import ValidationError
 
-_DIGIT_MAP = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+from dastyar.core.digits import to_latin
 
 
 def normalize_digits(value):
-    return (value or "").translate(_DIGIT_MAP).strip()
+    """ارقام فارسی و عربی ← لاتین (تابع مشترک: core/digits.py)."""
+    return to_latin(value).strip()
 
 
 def is_valid_national_id(value):

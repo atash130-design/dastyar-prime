@@ -2,7 +2,7 @@
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.views.decorators.http import require_POST
@@ -11,10 +11,11 @@ from dastyar.cases import operations as cases
 from dastyar.cases.operations import can_edit_case
 from dastyar.core.access import Permission, scope_for
 from dastyar.documents.models import DocumentAttachment
-from dastyar.web.views import member_required
+from dastyar.web.views import _content_disposition, member_required
 
-from . import borders, form001
+from . import borders, form001, form001_pdf
 from . import form001_ops as ops
+from dastyar.officialforms import pdf as pdfkit
 
 
 def _case(m, case_id):
@@ -47,7 +48,7 @@ def form001_panel(request, membership, case):
                 continue
             rows.append({
                 "spec": spec,
-                "value": data.get(spec.key, ""),
+                "value": form001.display_value(spec.key, data.get(spec.key, "")),
                 "visible": spec.key in visible,
                 "error": st["errors"].get(spec.key),
                 "missing": spec.key in st["missing"],
@@ -84,6 +85,7 @@ def form001_panel(request, membership, case):
             "attachments": attachments,
             "viewer": viewer,
             "versions": ops.versions(membership, case),
+            "crops": ops.Form001Draft._meta.get_field("residence_image_crop").choices,
             "can_edit": can_edit_case(membership, case),
             "can_approve": scope_for(membership, Permission.APPROVE_DATA) is not None,
             "template_label": form001.DEFINITION.template_label,
@@ -161,7 +163,9 @@ def image(request, case_id):
     if request.POST.get("attachment"):
         attachment = get_object_or_404(DocumentAttachment, pk=request.POST["attachment"], case_document__case=case)
     try:
-        ops.set_residence_image(m, case, attachment, omitted=request.POST.get("omit") == "1")
+        ops.set_residence_image(
+            m, case, attachment, omitted=request.POST.get("omit") == "1", crop=request.POST.get("crop", "full")
+        )
     except (ValidationError, PermissionDenied) as exc:
         _message_error(request, exc)
     else:
@@ -184,3 +188,54 @@ def approve(request, case_id):
             f"نسخه {version.number} فرم ۰۰۱ تأیید و ذخیره شد. ذخیره فرم به‌تنهایی مجوز ثبت میخک نیست.",
         )
     return _back(case, "versions")
+
+
+def _png_response(data):
+    response = HttpResponse(data, content_type="image/png")
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+@member_required
+def preview(request, case_id):
+    """پیش‌نمایش زنده پیش‌نویس در زبانه فرم. خطا به‌صورت متن روشن برگردانده می‌شود."""
+    m = request.membership
+    case = _case(m, case_id)
+    try:
+        return _png_response(ops.preview_png(m, case))
+    except ValidationError as exc:
+        return HttpResponse(" ".join(exc.messages), status=422, content_type="text/plain; charset=utf-8")
+
+
+def _version(m, case_id, number):
+    case = _case(m, case_id)
+    try:
+        return case, ops.version_pdf(m, case, number)
+    except PermissionDenied:
+        raise Http404()
+
+
+@member_required
+def version_pdf(request, case_id, number):
+    """دانلود یا نمایش PDF ذخیره‌شده همان نسخه؛ تغییر بعدی قالب آن را عوض نمی‌کند."""
+    m = request.membership
+    case, version = _version(m, case_id, number)
+    with version.pdf_file.open("rb") as fh:
+        data = fh.read()
+    response = HttpResponse(data, content_type="application/pdf")
+    kind = "inline" if request.GET.get("inline") else "attachment"
+    response["Content-Disposition"] = _content_disposition(kind, form001_pdf.output_filename(version.data))
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+@member_required
+def version_preview(request, case_id, number):
+    """تصویر نسخه ذخیره‌شده؛ از خود PDF ذخیره‌شده ساخته می‌شود تا پیش‌نمایش و چاپ یکی باشند."""
+    m = request.membership
+    case, version = _version(m, case_id, number)
+    with version.pdf_file.open("rb") as fh:
+        data = fh.read()
+    return _png_response(pdfkit.render_png(data, width=1100))

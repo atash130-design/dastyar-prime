@@ -2,7 +2,7 @@
 {% with s=f1.status %}
 <section class="panel" id="form001">
   <div class="doc-head">
-    <h2 style="border:0;margin:0;padding:0">پرسشنامه فرم ۰۰۱ <span class="tag grey">صفحه اول — قالب <bdi>{{ f1.template_label }}</bdi></span></h2>
+    <h2 style="border:0;margin:0;padding:0">پرسشنامه فرم ۰۰۱ <span class="tag grey">صفحه اول — قالب <bdi>{{ f1.template_label|fa }}</bdi></span></h2>
     {% if s.complete %}<span class="tag ok">کامل</span>{% elif s.ready %}<span class="tag warn">آماده ذخیره، با فیلد خالی تأییدشده</span>{% else %}<span class="tag warn">ناقص</span>{% endif %}
   </div>
   <p class="muted">سه مرحله: آماده‌سازی و پیشنهاد ← بررسی ← تأیید و ذخیره. پیشنهادها هیچ پاسخ موجودی را تغییر نمی‌دهند و هیچ تیکی حدس زده نمی‌شود. پیش‌نمایش رسمی و چاپ در قدم بعد ساخته می‌شود.</p>
@@ -63,7 +63,7 @@
           {% if row.suggestion and f1.can_edit %}
           <div class="suggestion">
             {% if row.suggestion.conflict %}مقدار دیگر در {{ row.suggestion.source }}:{% else %}پیشنهاد از {{ row.suggestion.source }}:{% endif %}
-            <bdi>{{ row.suggestion.value }}</bdi>
+            <bdi>{{ row.suggestion.value|numeric_field:row.spec.key }}</bdi>
             <button class="small" form="f1-accept" name="key" value="{{ row.spec.key }}">{% if row.suggestion.conflict %}جایگزین کن{% else %}بپذیر{% endif %}</button>
           </div>
           {% endif %}
@@ -113,6 +113,8 @@
         {% if f1.image_choices %}
         <label class="sr-only" for="f1-image">تصویر</label>
         <select id="f1-image" name="attachment" style="width:auto">{% for a in f1.image_choices %}<option value="{{ a.pk }}" {% if f1.draft.residence_image_id == a.pk %}selected{% endif %}>{{ a.display_name }}</option>{% endfor %}</select>
+        <label class="sr-only" for="f1-crop">بخشی از تصویر</label>
+        <select id="f1-crop" name="crop" style="width:auto">{% for value, label in f1.crops %}<option value="{{ value }}" {% if f1.draft.residence_image_crop == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
         <button type="submit">انتخاب تصویر</button>
         {% else %}<span class="muted">ابتدا مدرک اقامت را در زبانه مدارک بیفزایید.</span>{% endif %}
         {% if f1.can_approve %}<button type="submit" name="omit" value="1" formnovalidate>تأیید خالی‌ماندن قاب</button>{% endif %}
@@ -132,8 +134,13 @@
       {% for v in f1.versions %}
       <details class="file" style="display:block">
         <summary>نسخه {{ v.number|fa }} — {{ v.saved_at|both_dates }} — {{ v.saved_by.get_full_name|default:v.saved_by.username }}</summary>
+        {% if v.pdf_file %}<div class="actions">
+          <a class="button small primary" href="{% url 'form001_version_pdf' case.pk v.number %}">دانلود PDF برای چاپ</a>
+          <a class="button small" href="{% url 'form001_version_pdf' case.pk v.number %}?inline=1" target="_blank" rel="noopener">باز کردن PDF</a>
+        </div>
+        <div class="preview-frame"><img loading="lazy" src="{% url 'form001_version_preview' case.pk v.number %}" alt="پیش‌نمایش نسخه {{ v.number|fa }}"></div>{% endif %}
         <table>
-          {% for key, value in v.data.items %}{% if key in f1.labels %}<tr><th>{{ f1.labels|get_item:key }}</th><td><bdi>{{ value|default:"—" }}</bdi></td></tr>{% endif %}{% endfor %}
+          {% for key, value in v.data.items %}{% if key in f1.labels %}<tr><th>{{ f1.labels|get_item:key }}</th><td><bdi>{{ value|numeric_field:key|default:"—" }}</bdi></td></tr>{% endif %}{% endfor %}
         </table>
         {% if v.confirmed_blank %}<p class="muted">خالی تأییدشده: {% for k in v.confirmed_blank %}{{ f1.labels|get_item:k }}{% if not forloop.last %}، {% endif %}{% endfor %}</p>{% endif %}
       </details>
@@ -141,7 +148,37 @@
     </section>
   </aside>
 </div>
+
+<section class="panel" id="f1-preview">
+  <div class="doc-head">
+    <h2 style="border:0;margin:0;padding:0">پیش‌نمایش رسمی</h2>
+    <button type="button" id="f1-preview-refresh">به‌روزرسانی پیش‌نمایش</button>
+  </div>
+  <p class="muted">روی قالب رسمی چاپ ۲۰۲۲، کاغذ Letter با مقیاس ۱۰۰٪. پیش‌نمایش و PDF نسخه تأییدشده با یک تابع ساخته می‌شوند. محل امضا خالی می‌ماند. پیش از تأیید، پیش‌نویس را ذخیره کنید.</p>
+  <div id="f1-preview-error" class="notice error" hidden></div>
+  <div class="preview-frame"><img id="f1-preview-img" alt="پیش‌نمایش فرم ۰۰۱" hidden></div>
+</section>
 {% endwith %}
+<script>
+(function () {
+  var img = document.getElementById('f1-preview-img');
+  var err = document.getElementById('f1-preview-error');
+  var btn = document.getElementById('f1-preview-refresh');
+  if (!img) return;
+  var url = "{% url 'form001_preview' case.pk %}";
+  function load() {
+    err.hidden = true;
+    btn.disabled = true;
+    fetch(url + '?t=' + Date.now(), { credentials: 'same-origin' }).then(function (r) {
+      if (r.ok) return r.blob().then(function (b) { img.src = URL.createObjectURL(b); img.hidden = false; });
+      return r.text().then(function (t) { img.hidden = true; err.textContent = 'پیش‌نمایش ساخته نشد: ' + (t.length < 300 ? t : 'خطای ناشناخته'); err.hidden = false; });
+    }).catch(function () { err.textContent = 'پیش‌نمایش بارگذاری نشد؛ دوباره تلاش کنید.'; err.hidden = false; })
+      .then(function () { btn.disabled = false; });
+  }
+  btn.addEventListener('click', load);
+  load();
+})();
+</script>
 <script>
 (function () {
   var form = document.getElementById('f1-main');

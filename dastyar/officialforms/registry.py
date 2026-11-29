@@ -16,6 +16,8 @@ class FieldSpec:
     ltr: bool = False
     long: bool = False
     help: str = ""
+    # عددی: لاتین ذخیره می‌شود، فارسی نمایش داده می‌شود (core/digits.py). شماره گذرنامه عددی نیست.
+    numeric: bool = False
 
 
 @dataclass(frozen=True)

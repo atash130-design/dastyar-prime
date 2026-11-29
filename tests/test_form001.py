@@ -98,7 +98,7 @@ class A10ValidationTests(Base):
 
     def test_postal_code_correction_suggested_not_applied(self):
         draft, errors = self.fill(postal="M5V IAI")
-        self.assertIn("M5V 1A1", errors["postal"])
+        self.assertIn("M5V 1A1", errors["postal"])  # کد پستی بخشی از نشانی است: لاتین
         self.assertEqual(draft.postal, "M5V IAI")
         _, errors = self.fill(postal="90210")
         self.assertNotIn("postal", errors)
