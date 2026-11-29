@@ -13,8 +13,8 @@ class Customer(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     office = models.ForeignKey(Office, on_delete=models.PROTECT, related_name="customers")
     # چهار مشخصه تشکیل پرونده (فصل ۶.۳)
-    first_name_fa = models.CharField("نام فارسی", max_length=100)
-    last_name_fa = models.CharField("نام خانوادگی فارسی", max_length=100)
+    first_name_fa = models.CharField("نام فارسی", max_length=100, blank=True)
+    last_name_fa = models.CharField("نام خانوادگی فارسی", max_length=100, blank=True)
     first_name_en = models.CharField("نام انگلیسی", max_length=100)
     last_name_en = models.CharField("نام خانوادگی انگلیسی", max_length=100)
     # کلید اصلی تشخیص مشتری تکراری (تصمیم CTO). ممکن است هنوز وارد نشده باشد.

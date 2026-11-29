@@ -21,19 +21,27 @@ class A01OfficeIsolationTests(TestCase):
     def test_numbering_is_independent_per_office(self):
         o1, o2 = f.office(), f.office()
         r1, r2 = f.responsible(o1), f.responsible(o2)
-        c1, _ = ops.open_case(r1, f.customer(o1, "ALPHA"), f.passport_service())
-        c2, _ = ops.open_case(r2, f.customer(o2, "ALPHA"), f.passport_service())
-        self.assertEqual(c1.number, "ALPHA-000001")
-        self.assertEqual(c2.number, "ALPHA-000001")
+        c1, _ = ops.open_case(r1, f.customer(o1, "ALPHA", "احمدی"), f.passport_service())
+        c2, _ = ops.open_case(r2, f.customer(o2, "ALPHA", "احمدی"), f.passport_service())
+        self.assertEqual(c1.number, "احمدی-0001")
+        self.assertEqual(c2.number, "احمدی-0001")
         self.assertNotEqual(c1.pk, c2.pk)
 
     def test_counter_is_office_wide_not_per_surname_and_never_zero(self):
         o = f.office()
         r = f.responsible(o)
-        a, _ = ops.open_case(r, f.customer(o, "ALPHA"), f.passport_service())
-        b, _ = ops.open_case(r, f.customer(o, "BETA"), f.passport_service())
+        a, _ = ops.open_case(r, f.customer(o, "ALPHA", "احمدی"), f.passport_service())
+        b, _ = ops.open_case(r, f.customer(o, "BETA", "میرزایی راد"), f.passport_service())
         self.assertEqual((a.sequence, b.sequence), (1, 2))
-        self.assertEqual(b.number, "BETA-000002")
+        # نام خانوادگی دوقسمتی با فاصله خودش می‌ماند (جواب CTO دور سوم)
+        self.assertEqual(b.number, "میرزایی راد-0002")
+
+    def test_latin_surname_when_no_persian_name_and_large_counter(self):
+        o = f.office()
+        r = f.responsible(o)
+        c, _ = ops.open_case(r, f.customer(o, "VAN DER BERG", ""), f.passport_service())
+        self.assertEqual(c.number, "VAN DER BERG-0001")
+        self.assertEqual(ops.format_case_number("احمدی", 10000), "احمدی-10000")
 
     def test_user_cannot_see_other_office_cases(self):
         o1, o2 = f.office(), f.office()
@@ -139,7 +147,7 @@ class A04ReturningCustomerTests(TestCase):
     def test_new_case_after_close_gets_new_number_same_customer(self):
         o = f.office()
         r = f.responsible(o)
-        cust = f.customer(o, "GAMMA")
+        cust = f.customer(o, "GAMMA", "گاما")
         case, _ = ops.open_case(r, cust, f.passport_service())
         for code in WORKFLOW.codes()[1:]:
             case = ops.approve_status_change(r, case, code)
@@ -147,7 +155,7 @@ class A04ReturningCustomerTests(TestCase):
         second, created = ops.open_case(r, cust, f.passport_service())
         self.assertTrue(created)
         self.assertEqual(second.customer_id, cust.pk)
-        self.assertEqual(second.number, "GAMMA-000002")
+        self.assertEqual(second.number, "گاما-0002")
 
 
 class A15WorkflowTests(TestCase):

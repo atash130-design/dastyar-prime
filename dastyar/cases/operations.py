@@ -23,10 +23,21 @@ class DuplicateCaseOutOfScope(Exception):
 
 
 def _surname_part(customer):
-    surname = re.sub(r"\s+", "", customer.last_name_en or "").upper()
+    """
+    جواب CTO دور سوم: نام خانوادگی دقیقاً همان‌طور که نوشته شده، با فاصله‌های خودش.
+    فارسی اگر هست؛ وگرنه لاتین همان‌طور که در گذرنامه چاپ شده.
+    """
+    surname = re.sub(r"\s+", " ", (customer.last_name_fa or "").strip())
     if not surname:
-        raise ValidationError("نام خانوادگی انگلیسی برای شماره پرونده لازم است.")
+        surname = re.sub(r"\s+", " ", (customer.last_name_en or "").strip())
+    if not surname:
+        raise ValidationError("نام خانوادگی برای شماره پرونده لازم است.")
     return surname
+
+
+def format_case_number(surname, sequence):
+    # شمارنده چهار رقمی با صفر اول؛ پس از ۹۹۹۹ بدون بریدن ادامه می‌یابد (هرگز تکرار نمی‌شود).
+    return f"{surname}-{sequence:04d}"
 
 
 def _next_sequence(office):
@@ -87,7 +98,7 @@ def open_case(membership, customer, service):
                 customer=customer,
                 service=service,
                 sequence=sequence,
-                number=f"{_surname_part(customer)}-{sequence:06d}",
+                number=format_case_number(_surname_part(customer), sequence),
                 status=service.definition.workflow.initial,
                 created_by=membership.user,
             )

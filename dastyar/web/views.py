@@ -4,6 +4,7 @@
 """
 
 import functools
+import re
 from urllib.parse import quote
 
 from django.contrib import messages
@@ -11,6 +12,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Exists, F, Func, OuterRef, Q, Value
+from django.db.models.functions import Concat
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -80,6 +82,13 @@ def _incomplete_subquery():
     )
 
 
+_SPACES = re.compile(r"[\s\u200c]+")
+
+
+def _no_spaces(expr):
+    return Func(expr, Value(r"[[:space:]\u200c]+"), Value(""), Value("g"), function="regexp_replace")
+
+
 def _digits_only(field):
     # تلفن با هر قالبی (خط تیره، پرانتز، فاصله) فقط با ارقامش مقایسه می‌شود.
     return Func(F(field), Value(r"\D"), Value(""), Value("g"), function="regexp_replace")
@@ -125,10 +134,19 @@ def case_list(request, search_mode=False):
     q = request.GET.get("q", "").strip()
     if q:
         digits = "".join(ch for ch in q if ch.isdigit())
+        # جواب CTO دور سوم: فاصله‌ها (و نیم‌فاصله) در جست‌وجو نادیده گرفته می‌شوند.
+        compact = _SPACES.sub("", q)
+        qs = qs.annotate(
+            number_c=_no_spaces(F("number")),
+            name_fa_c=_no_spaces(Concat("customer__first_name_fa", "customer__last_name_fa")),
+            name_en_c=_no_spaces(Concat("customer__first_name_en", "customer__last_name_en")),
+            last_fa_c=_no_spaces(F("customer__last_name_fa")),
+            last_en_c=_no_spaces(F("customer__last_name_en")),
+        )
         cond = (
-            Q(number__icontains=q) | Q(tracking_code__icontains=q)
-            | Q(customer__first_name_fa__icontains=q) | Q(customer__last_name_fa__icontains=q)
-            | Q(customer__first_name_en__icontains=q) | Q(customer__last_name_en__icontains=q)
+            Q(number_c__icontains=compact) | Q(tracking_code__icontains=q)
+            | Q(name_fa_c__icontains=compact) | Q(name_en_c__icontains=compact)
+            | Q(last_fa_c__icontains=compact) | Q(last_en_c__icontains=compact)
         )
         if len(digits) >= 3:
             qs = qs.annotate(

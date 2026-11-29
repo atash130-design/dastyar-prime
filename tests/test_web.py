@@ -104,6 +104,14 @@ class PagesTests(WebTestBase):
         r = self.client.get(reverse("case_search"), {"q": "NOSUCHNAME"})
         self.assertNotContains(r, self.case.number)
 
+    def test_search_ignores_spaces_in_names(self):
+        c, _ = cases.open_case(self.resp, f.customer(self.office, "MIRZAEI RAD", "میرزایی راد"), f.passport_service())
+        self.login(self.resp)
+        for q in ("میرزاییراد", "میرزایی راد", "میرزایی‌راد", "MIRZAEIRAD", "mirzaei rad", "میرزاییراد-0002"):
+            self.assertContains(self.client.get(reverse("case_search"), {"q": q}), "میرزایی راد-0002", msg_prefix=q)
+        r = self.client.get(reverse("case_search"), {"q": "NOSUCHNAME"})
+        self.assertNotContains(r, self.case.number)
+
 
 class NewCaseFlowTests(WebTestBase):
     def post_new(self, **extra):
@@ -119,7 +127,7 @@ class NewCaseFlowTests(WebTestBase):
     def test_create_case(self):
         self.login(self.resp)
         r = self.post_new()
-        case = Case.objects.get(number__startswith="ETA-")
+        case = Case.objects.get(number__startswith="نمونه-")
         self.assertRedirects(r, reverse("case_detail", args=[case.pk]) + "?tab=documents")
 
     def test_duplicate_national_id_warns_then_connects(self):
@@ -147,7 +155,7 @@ class NewCaseFlowTests(WebTestBase):
         self.login(self.resp)
         r = self.post_new(national_id="1234567899")
         self.assertContains(r, "کد ملی معتبر نیست")
-        self.assertFalse(Case.objects.filter(number__startswith="ETA-").exists())
+        self.assertFalse(Case.objects.filter(number__startswith="نمونه-").exists())
 
 
 class AccessTests(WebTestBase):

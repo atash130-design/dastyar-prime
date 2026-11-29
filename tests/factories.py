@@ -51,12 +51,12 @@ def national_id(prefix):
     return prefix + str(r if r < 2 else 11 - r)
 
 
-def customer(office, last_name_en="TESTSURNAME"):
+def customer(office, last_name_en="TESTSURNAME", last_name_fa="خانوادگی‌آزمایشی"):
     n = next(_seq)
     return Customer.objects.create(
         office=office,
         first_name_fa="نام‌آزمایشی",
-        last_name_fa="خانوادگی‌آزمایشی",
+        last_name_fa=last_name_fa,
         first_name_en=f"TESTNAME{n}",
         last_name_en=last_name_en,
     )

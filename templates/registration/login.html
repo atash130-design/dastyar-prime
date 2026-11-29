@@ -8,7 +8,7 @@
   </div>
   <div class="panel">
     <h2>ورود به سامانه</h2>
-    {% if form.non_field_errors %}<div class="notice">نام کاربری یا رمز عبور درست نیست.</div>{% endif %}
+    {% if form.non_field_errors %}<div class="notice">{{ form.non_field_errors|join:" " }}</div>{% endif %}
     <form method="post">
       {% csrf_token %}
       <label>نام کاربری<input class="ltr" name="username" autocomplete="username" required autofocus value="{{ form.username.value|default:'' }}"></label>

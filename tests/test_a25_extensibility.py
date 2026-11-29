@@ -42,11 +42,11 @@ class A25ExtensibilityTests(TestCase):
             [{"code": "fake_doc", "title": "مدرک فرضی", "required": True, "multi_page": False}],
         )
         r = f.responsible(o)
-        cust = f.customer(o, "DELTA")
+        cust = f.customer(o, "DELTA", "دلتا")
         passport_case, _ = ops.open_case(r, cust, f.passport_service())
         fake_case, _ = ops.open_case(r, cust, self.fake_service)
         # شمارنده مشترک دفتر، گردش کار مستقل
-        self.assertEqual(fake_case.number, "DELTA-000002")
+        self.assertEqual(fake_case.number, "دلتا-0002")
         self.assertEqual(fake_case.status, "draft")
         fake_case = ops.approve_status_change(r, fake_case, "done")
         self.assertFalse(fake_case.is_open)

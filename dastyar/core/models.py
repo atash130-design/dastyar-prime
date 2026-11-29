@@ -119,3 +119,19 @@ class ActionLog(models.Model):
 
     def delete(self, *args, **kwargs):
         raise ValueError("سابقه اقدامات قابل حذف نیست.")
+
+
+class LoginAttempt(models.Model):
+    """ثبت همه تلاش‌های ورود (جواب CTO دور سوم). رمز عبور هرگز ثبت نمی‌شود."""
+
+    username = models.CharField(max_length=150, db_index=True)
+    succeeded = models.BooleanField()
+    # تلاش در زمان قفل بودن حساب؛ در شمارش تلاش‌های ناموفق حساب نمی‌شود تا قفل بی‌پایان نشود.
+    blocked = models.BooleanField(default=False)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        verbose_name = "تلاش ورود"
+        verbose_name_plural = "تلاش‌های ورود"
+        ordering = ["-created_at"]

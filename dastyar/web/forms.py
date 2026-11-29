@@ -6,8 +6,11 @@ from dastyar.customers.validators import validate_national_id
 
 class NewCaseForm(forms.Form):
     service = forms.ModelChoiceField(label="نوع خدمت", queryset=None, empty_label=None)
-    first_name_fa = forms.CharField(label="نام (فارسی)", max_length=100)
-    last_name_fa = forms.CharField(label="نام خانوادگی (فارسی)", max_length=100)
+    first_name_fa = forms.CharField(label="نام (فارسی)", max_length=100, required=False)
+    last_name_fa = forms.CharField(
+        label="نام خانوادگی (فارسی)", max_length=100, required=False,
+        help_text="شماره پرونده با همین نام خانوادگی ساخته می‌شود؛ اگر گذرنامه نام فارسی ندارد خالی بگذارید.",
+    )
     first_name_en = forms.CharField(label="نام (انگلیسی، مطابق گذرنامه)", max_length=100)
     last_name_en = forms.CharField(label="نام خانوادگی (انگلیسی، مطابق گذرنامه)", max_length=100)
     national_id = forms.CharField(
