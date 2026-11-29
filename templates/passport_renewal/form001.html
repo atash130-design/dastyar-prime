@@ -30,6 +30,7 @@
 {# فرم‌های کمکی بیرون از پرسشنامه؛ دکمه‌ها با ویژگی form به آن‌ها وصل می‌شوند (فرم تودرتو مجاز نیست). #}
 <form id="f1-accept" method="post" action="{% url 'form001_accept' case.pk %}">{% csrf_token %}</form>
 <form id="f1-dismiss" method="post" action="{% url 'form001_dismiss' case.pk %}">{% csrf_token %}</form>
+<form id="f1-accept-reading" method="post" action="{% url 'form001_accept_reading' case.pk %}">{% csrf_token %}</form>
 <form id="f1-review" method="post" action="{% url 'form001_review' case.pk %}">{% csrf_token %}</form>
 <form id="f1-blank-on" method="post" action="{% url 'form001_blank' case.pk %}">{% csrf_token %}<input type="hidden" name="on" value="1"></form>
 <form id="f1-blank-off" method="post" action="{% url 'form001_blank' case.pk %}">{% csrf_token %}<input type="hidden" name="on" value="0"></form>
@@ -82,6 +83,17 @@
             <button class="small" form="f1-dismiss" name="key" value="{{ row.spec.key }}">رد</button>
           </div>
           {% endif %}
+          {% if row.suggestion.reading_alt and f1.can_edit %}
+          <div class="suggestion reading-alt">
+            با خواندن گذرنامه فرق دارد — خوانده‌شده: <bdi>{{ row.suggestion.reading_alt.value|numeric_field:row.spec.key }}</bdi>
+            <button class="small" form="f1-accept-reading" name="key" value="{{ row.spec.key }}">جایگزین کن</button>
+          </div>
+          {% endif %}
+          {% if row.spec.key == "birth_date" and f1.reader.birth_check %}
+          <div class="field-note {% if f1.reader.birth_check == 'match' %}is-ok{% endif %}">
+            {% if f1.reader.birth_check == 'match' %}✓ با تاریخ تولد خوانده‌شده از گذرنامه می‌خواند.{% else %}هشدار: با تاریخ تولد خوانده‌شده از گذرنامه ({{ f1.reader.info.birth|fa }}، میلادی) نمی‌خواند؛ بررسی کنید. مقداری عوض نشد.{% endif %}
+          </div>
+          {% endif %}
           {% if f1.can_approve %}
             {% if row.needs_review %}<button class="small" form="f1-review" name="key" value="{{ row.spec.key }}">تأیید این مقدار</button>{% endif %}
             {% if row.spec.required and not row.value %}
@@ -132,6 +144,33 @@
         <div class="muted zoom-hint">زوم این: دکمه + ، یا Ctrl + چرخ ماوس، یا دو انگشت. بعد از زوم این، تصویر را با دست بکشید تا بخش‌های دیگرش را ببینید. زوم اوت: به نمای کامل برمی‌گردد.</div>
       </div>
       <a class="muted" href="{% url 'attachment_preview' case.pk f1.viewer.pk %}">باز کردن تصویر کامل مدرک</a>
+      {% if f1.reader %}
+      <section class="reader" data-passport-reader data-image-url="{{ f1.reader.image_url }}" data-post-url="{{ f1.reader.post_url }}"
+               data-static="{% static 'dastyar/ocr/' %}" data-csrf="{{ csrf_token }}" data-is-pdf="{% if f1.reader.is_pdf %}1{% else %}0{% endif %}">
+        <h3>خواندن اطلاعات گذرنامه</h3>
+        <p class="muted">خواندن <strong>روی همین دستگاه</strong> انجام می‌شود؛ تصویر از این دستگاه بیرون نمی‌رود. فقط ردیف‌های MRZ خوانده می‌شود و فقط به‌صورت پیشنهاد می‌آید؛ بدون تأیید شما چیزی ذخیره نمی‌شود. اگر نخواند، فیلدها خالی می‌مانند.</p>
+        <div class="actions">
+          <button type="button" class="primary" data-reader-start>خواندن گذرنامه</button>
+          <button type="button" data-reader-cancel hidden>لغو</button>
+        </div>
+        <progress data-reader-progress hidden></progress>
+        <div class="reader-status" data-reader-status role="status" aria-live="polite"></div>
+        {% if f1.reader.last %}
+        <div class="muted reader-last">آخرین خواندن: {{ f1.reader.last.created_at|both_dates }} {{ f1.reader.last.created_at|clock }} —
+          {% if f1.reader.last.valid %}<span class="tag ok">معتبر</span>{% else %}<span class="tag warn">رقم‌های کنترل درست درنیامد</span>{% endif %}
+          {% if f1.reader.last.total_ms %}— {{ f1.reader.last.total_ms|floatformat:0|fa }} میلی‌ثانیه{% endif %}</div>
+        {% endif %}
+        {% if f1.reader.info %}
+        <dl class="reader-info">
+          <dt>شماره گذرنامه</dt><dd class="ltr"><bdi>{{ f1.reader.info.passport_number }}</bdi></dd>
+          <dt>کشور صادرکننده</dt><dd class="ltr"><bdi>{{ f1.reader.info.nationality }}</bdi></dd>
+          <dt>تاریخ تولد (میلادی، فقط مرجع)</dt><dd>{{ f1.reader.info.birth|fa }}</dd>
+          <dt>تاریخ انقضا (میلادی)</dt><dd>{{ f1.reader.info.expiry|fa }}</dd>
+        </dl>
+        {% endif %}
+      </section>
+      <script src="{% static 'dastyar/ocr-reader.js' %}" defer></script>
+      {% endif %}
       {% if f1.info_region and f1.can_edit %}
       <details class="region-editor" data-region-editor>
         <summary>تنظیم ناحیه بلوک اطلاعات</summary>

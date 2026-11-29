@@ -49,6 +49,37 @@ def _prefill(spec, suggestions, data, visible, display):
     return form001.display_value(spec.key, s["value"]) if display else s["value"]
 
 
+def _reader_context(request, membership, case, viewer, data):
+    """دکمه «خواندن گذرنامه» و نتیجه آخرین خواندن؛ فقط برای صفحه مشخصات گذرنامه و کسی که اجازه ویرایش دارد."""
+    from dastyar.core import jalali
+    from dastyar.documents.models import DocumentReading
+
+    if viewer is None or viewer.case_document.item.code not in docs.READING_ITEMS or not can_edit_case(membership, case):
+        return None
+    last = DocumentReading.objects.filter(attachment=viewer, kind="mrz").order_by("-created_at").first()
+    valid = DocumentReading.objects.filter(attachment=viewer, kind="mrz", valid=True).order_by("-created_at").first()
+    info, birth_check = None, None
+    if valid is not None:
+        d = valid.data
+        info = {"passport_number": d.get("passport_number"), "nationality": d.get("nationality"),
+                "expiry": d.get("expiry_date"), "birth": d.get("birth_date"), "created_at": valid.created_at,
+                "total_ms": valid.total_ms, "attempts": valid.attempts, "method": valid.method}
+        # تطابق تاریخ تولد: فقط بررسی، بدون تغییر هیچ مقدار فرم (بند ۳۹: تبدیل خودکار ممنوع است)
+        parts = form001.parse_shamsi(data.get("birth_date") or "")
+        if parts and d.get("birth_date") and jalali.is_valid_jalali(*parts):
+            birth_check = "match" if "%04d-%02d-%02d" % jalali.jalali_to_gregorian(*parts) == d["birth_date"] else "mismatch"
+    return {
+        "attachment": viewer,
+        "is_pdf": viewer.stored_file.is_pdf,
+        "image_url": reverse("attachment_file", args=[case.pk, viewer.pk]),
+        "post_url": reverse("form001_reading", args=[case.pk, viewer.pk]),
+        "last": last,
+        "info": info,
+        "birth_check": birth_check,
+        "csrf": request.META.get("CSRF_COOKIE") or "",
+    }
+
+
 def form001_panel(request, membership, case):
     draft = ops.get_draft(membership, case)
     data = ops.data_of(draft)
@@ -108,6 +139,7 @@ def form001_panel(request, membership, case):
             "image_choices": ops.residence_image_choices(case),
             "attachments": attachments,
             "viewer": viewer,
+            "reader": _reader_context(request, membership, case, viewer, data),
             "info_region": info_region,
             "info_region_default": info_default,
             "info_region_json": json.dumps(info_region) if info_region else "",
@@ -381,7 +413,7 @@ def reading_post(request, case_id, attachment_id):
         return JsonResponse({"ok": False, "error": " ".join(exc.messages)}, status=422)
     except PermissionDenied as exc:
         return JsonResponse({"ok": False, "error": str(exc)}, status=403)
-    if reading is not None:
+    if reading is not None and not body.get("quiet"):
         if result.valid:
             messages.success(request, "گذرنامه خوانده شد؛ مقدارهای خوانده‌شده به‌عنوان پیشنهاد در فرم آمده‌اند و تا تأیید ذخیره نمی‌شوند.")
         else:
