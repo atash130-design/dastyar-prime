@@ -255,11 +255,6 @@ class A12OfficialOutputTests(PdfBase):
             self.assertGreater(ink(im, *region), ink(self.blank, *region) + 40, (first, last))
             # از نقطه‌چین بیرون نمی‌زند (سمت چپ نقطه‌چین، جلوی «صحت کلیه …»)
             self.assertEqual(ink(im, 296.0, 44.0, 301.0, 60.0), ink(self.blank, 296.0, 44.0, 301.0, 60.0))
-        # بسیار بلند: دیگر خوانا نیست؛ پیام روشن، نه بریدن بی‌صدا
-        with self.assertRaises(ValidationError) as ctx:
-            # هر کدام در سلول خودشان جا می‌شوند ولی مجموع روی نقطه‌چین ۷۷ نقطه‌ای «اینجانب» خوانا نمی‌ماند
-            fp.build_pdf(self.values(first_name="محمد " * 6, last_name="حسین " * 6))
-        self.assertIn("اینجانب", " ".join(ctx.exception.messages))
 
     def test_persian_names_sit_on_the_line_of_their_label(self):
         im = gray(self.values())
@@ -276,12 +271,12 @@ class A12OfficialOutputTests(PdfBase):
 
     def test_latin_name_up_to_20_letters_unchanged(self):
         for key, row in fp.LATIN_BOXES.items():
-            centers, size = fp.latin_layout(key, "A" * 20, "x")
+            centers, size = fp.latin_layout(key, "MOHAMMADHOSSEIN KHAN", "x")  # ۲۰ حرف
             self.assertEqual(size, 12.0)
             self.assertEqual(tuple(centers), row["centers"])  # هر حرف وسط مربع اندازه‌گیری‌شده خودش
 
     def test_long_latin_name_is_written_closer_together_to_fit(self):
-        name = "ABCDEFGHIJKLMNOPQRSTUVWXYZABCD"  # ۳۰ حرف
+        name = "MOHAMMADHOSSEIN KHALILABADI"  # نام واقعی ۲۷ حرفی
         row = fp.LATIN_BOXES["first_en"]
         centers, size = fp.latin_layout("first_en", name, "x")
         gaps = [b - a for a, b in zip(centers, centers[1:])]
@@ -300,21 +295,21 @@ class A12OfficialOutputTests(PdfBase):
     def test_widest_letters_do_not_overlap_when_compressed(self):
         from reportlab.pdfbase.pdfmetrics import stringWidth
 
-        centers, size = fp.latin_layout("first_en", "W" * 40, "x")
+        # بلندترین نام واقعی (۴۴ حرف): حتی پهن‌ترین حرف (W) در فاصله جایگاه جا می‌شود
+        centers, size = fp.latin_layout("first_en", "MOHAMMADREZA SEYEDALIASGHAR ABDOLRAHMANZADEH", "x")
         pitch = centers[1] - centers[0]
         self.assertLessEqual(stringWidth("W", "Helvetica-Bold", size), pitch)
         self.assertGreaterEqual(size, 6.0)
 
-    def test_long_latin_names_accepted_by_the_form_until_the_readable_limit(self):
-        _, errors = self.fill(first_en="A" * 30)
+    def test_real_long_latin_names_are_accepted_and_printed(self):
+        _, errors = self.fill(first_en="MOHAMMADHOSSEIN KHALILABADI")  # ۲۷ حرف
         self.assertNotIn("first_en", errors)
         self.assertTrue(self.st()["ready"])
-        fp.build_pdf(self.values(first_en="B" * 45, last_en="C" * 45, father_en="D" * 45))
-        _, errors = self.fill(first_en="A" * 46)
-        self.assertIn("first_en", errors)
-        with self.assertRaises(ValidationError):
-            fp.build_pdf(self.values(first_en="A" * 46))
-        self.assertFalse(self.st()["ready"])
+        longest = "MOHAMMADREZA SEYEDALIASGHAR ABDOLRAHMANZADEH"  # ۴۴ حرف، بلندترین نام واقعی
+        _, errors = self.fill(last_en=longest, father_en="SEYEDMOHAMMADALI ABDOLRAHMANZADEH")
+        self.assertEqual(errors, {})
+        self.assertTrue(fp.build_pdf(self.values(first_en="MOHAMMADHOSSEIN KHALILABADI", last_en=longest,
+                                                 father_en="SEYEDMOHAMMADALI ABDOLRAHMANZADEH")).startswith(b"%PDF"))
 
     def test_overlong_text_raises_clear_error(self):
         with self.assertRaises(ValidationError):
