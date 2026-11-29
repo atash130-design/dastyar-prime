@@ -250,9 +250,19 @@ input.is-suggested, input.is-suggested:focus { background: var(--cream); border-
 .zoom-level { margin-right: auto; font-weight: 700; color: var(--muted); font-size: 14px; }
 .zoom-stage {
   position: relative; height: 340px; overflow: hidden; background: color-mix(in srgb, var(--ink) 8%, var(--bg));
-  border: 1px solid var(--line); border-radius: 10px; cursor: grab; touch-action: none; direction: ltr;
+  border: 1px solid var(--line); border-radius: 10px; cursor: default; touch-action: none; direction: ltr;
 }
-.zoom-stage.is-grabbing { cursor: grabbing; }
+/* آیکون دست: فقط وقتی تصویر زوم این است قابل کشیدن است (docs/cto-answers-12.md) */
+.zoom-stage.is-zoomed { cursor: grab; }
+.zoom-stage.is-zoomed.is-grabbing { cursor: grabbing; }
+.zoom-hand {
+  position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); display: none; align-items: center; gap: 6px;
+  padding: 3px 10px; border-radius: 99px; background: color-mix(in srgb, var(--ink) 78%, transparent); color: #fff;
+  font-size: 12px; direction: rtl; pointer-events: none; white-space: nowrap;
+}
+.zoom-hand svg { width: 16px; height: 16px; }
+.zoom-stage.is-zoomed:not(.has-panned) .zoom-hand { display: inline-flex; }
+.zoom-toolbar button:disabled { opacity: .4; cursor: not-allowed; }
 .zoom-stage:focus-visible { outline: 3px solid color-mix(in srgb, var(--primary) 45%, transparent); outline-offset: 2px; }
 .zoom-img { position: absolute; left: 0; top: 0; transform-origin: 0 0; max-width: none; user-select: none; -webkit-user-drag: none; background: #fff; }
 .zoom-hint { font-size: 12px; margin-top: 4px; }

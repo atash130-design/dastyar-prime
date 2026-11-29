@@ -19,13 +19,33 @@
     var level = root.querySelector('[data-zoom-level]');
     if (!stage || !img) return;
 
-    var MIN = 0.5, MAX = 8, STEP = 1.25;
+    // زوم اوت حداکثر تا «نمای کامل» (۱۰۰٪) می‌رود؛ زوم این تا ۸ برابر (docs/cto-answers-12.md)
+    var MIN = 1, MAX = 8, STEP = 1.25, ZOOMED = 1.001;
     var nw = 0, nh = 0, base = 1, s = 1, tx = 0, ty = 0;
     var pointers = {}, lastDist = 0, dragging = null;
 
+    var btnIn = root.querySelector('[data-zoom="in"]');
+    var btnOut = root.querySelector('[data-zoom="out"]');
+    var btnFit = root.querySelector('[data-zoom="fit"]');
+
+    // تصویر بزرگ‌شده هرگز از قاب بیرون نمی‌رود؛ وقتی کامل در قاب جا شود وسط می‌نشیند (نمای کامل)
+    function clampPan() {
+      var W = stage.clientWidth, H = stage.clientHeight;
+      var iw = nw * base * s, ih = nh * base * s;
+      tx = iw <= W ? (W - iw) / 2 : clamp(tx, W - iw, 0);
+      ty = ih <= H ? (H - ih) / 2 : clamp(ty, H - ih, 0);
+    }
     function apply() {
+      clampPan();
       img.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + (base * s) + ')';
+      var zoomed = s > ZOOMED;
+      // آیکون دست فقط وقتی تصویر زوم این است (چیزی برای کشیدن هست)
+      stage.classList.toggle('is-zoomed', zoomed);
+      if (!zoomed) stage.classList.remove('is-grabbing');
       if (level) level.textContent = fa(Math.round(s * 100)) + '٪';
+      if (btnOut) btnOut.disabled = !zoomed;   // در نمای کامل، زوم اوت معنا ندارد
+      if (btnFit) btnFit.disabled = !zoomed;
+      if (btnIn) btnIn.disabled = s >= MAX;
     }
     function fit() {
       var W = stage.clientWidth, H = stage.clientHeight;
@@ -37,6 +57,7 @@
     }
     function zoomAt(factor, cx, cy) {
       var ns = clamp(s * factor, MIN, MAX);
+      if (ns < ZOOMED) ns = 1;  // زوم اوت تصویر را دقیقاً به نمای کامل برمی‌گرداند
       factor = ns / s;
       tx = cx - (cx - tx) * factor;
       ty = cy - (cy - ty) * factor;
@@ -92,7 +113,7 @@
       var ids = Object.keys(pointers);
       if (ids.length === 1) dragging = { x: e.clientX, y: e.clientY, tx: tx, ty: ty };
       if (ids.length === 2) { dragging = null; lastDist = dist(); }
-      stage.classList.add('is-grabbing');
+      if (s > ZOOMED) stage.classList.add('is-grabbing');  // دست بسته هنگام کشیدن
     });
     stage.addEventListener('pointermove', function (e) {
       if (!pointers[e.pointerId]) return;
@@ -105,9 +126,10 @@
           zoomAt(d / lastDist, m[0] - r.left, m[1] - r.top);
         }
         lastDist = d;
-      } else if (dragging) {
+      } else if (dragging && s > ZOOMED) {
         tx = dragging.tx + (e.clientX - dragging.x);
         ty = dragging.ty + (e.clientY - dragging.y);
+        stage.classList.add('has-panned');  // راهنمای دست دیگر لازم نیست
         apply();
       }
     });
