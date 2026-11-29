@@ -133,6 +133,8 @@ def _display_name(customer, item, short_id, extension, page_number):
 
 def _create_stored_file(membership, customer, uploaded):
     extension, content_type, size, sha256 = files.inspect_upload(uploaded)
+    # HEIC را مرورگر نشان نمی‌دهد: نسخه JPG ساخته می‌شود و اصل HEIC دست‌نخورده می‌ماند.
+    converted = files.heic_to_jpeg(uploaded) if content_type == "image/heic" else None
     for _ in range(10):
         stored = StoredFile(
             office=membership.office,
@@ -147,10 +149,15 @@ def _create_stored_file(membership, customer, uploaded):
         )
         try:
             with transaction.atomic():
-                stored.file.save("upload", uploaded, save=True)
+                stored.file.save("upload", uploaded, save=False)
+                if converted is not None:
+                    stored.converted_file.save("converted", converted, save=False)
+                stored.save()
             return stored
         except IntegrityError:
             stored.file.delete(save=False)
+            if stored.converted_file:
+                stored.converted_file.delete(save=False)
             continue
     raise ValidationError("ساخت شناسه یکتای فایل ممکن نشد؛ دوباره تلاش کنید.")
 
@@ -175,7 +182,9 @@ def _attach(membership, case_document, stored, page_number):
         case_document=case_document,
         stored_file=stored,
         page_number=page_number,
-        display_name=_display_name(case_document.case.customer, item, stored.short_id, stored.extension, page_number),
+        display_name=_display_name(
+            case_document.case.customer, item, stored.short_id, stored.working_extension, page_number
+        ),
         attached_by=membership.user,
     )
     _mark_received(membership, case_document)
@@ -279,7 +288,8 @@ def change_status(membership, case_document, status):
     status = DocumentStatus(status)
     active = case_document.attachments.filter(set_aside_at__isnull=True)
 
-    if status in (DocumentStatus.APPROVED, DocumentStatus.NOT_NEEDED):
+    # جواب CTO دور دوم: وضعیت را مسئول پرونده عوض می‌کند؛ «تأیید شده» فقط با مسئول دفتر.
+    if status == DocumentStatus.APPROVED:
         require(membership, Permission.APPROVE_DATA)
         if case.office_id != membership.office_id:
             raise PermissionDenied("پرونده یافت نشد یا دسترسی ندارید.")

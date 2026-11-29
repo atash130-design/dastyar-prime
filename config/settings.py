@@ -51,6 +51,8 @@ INSTALLED_APPS = [
     "dastyar.documents",
     # ماژول‌های خدمات (فاز اول: فقط تمدید گذرنامه بزرگسال)
     "dastyar.passport_renewal",
+    # رابط کاربری
+    "dastyar.web",
 ]
 
 MIDDLEWARE = [
@@ -59,6 +61,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "dastyar.core.middleware.MembershipMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -75,6 +78,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "dastyar.web.context.app_context",
             ],
         },
     },
@@ -110,6 +114,17 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+STATICFILES_DIRS = [BASE_DIR / "static"]
+
+LOGIN_URL = "login"
+LOGIN_REDIRECT_URL = "today"
+LOGOUT_REDIRECT_URL = "login"
+
+# سقف حجم درخواست بارگذاری کمی بیش از سقف ۴۰ مگابایتی فایل
+DATA_UPLOAD_MAX_MEMORY_SIZE = 41 * 1024 * 1024
+FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
+
+MIKHAK_URL = "https://mikhak.mfa.gov.ir/form/landing.xhtml"
 
 # مخزن خصوصی فایل‌ها (خارج از مسیر عمومی وب)
 PRIVATE_MEDIA_ROOT = Path(env("DASTYAR_PRIVATE_MEDIA_ROOT", str(BASE_DIR / "private_media")))

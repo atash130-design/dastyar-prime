@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="heading"><div><h1>تشکیل پرونده جدید</h1>
+<p class="muted">چهار مشخصه را از روی گذرنامه وارد کنید. خواندن خودکار گذرنامه در قدم ۵ اضافه می‌شود و آن هم فقط پیشنهاد خواهد بود.</p></div></div>
+<form method="post" class="panel">
+  {% csrf_token %}
+  {% if duplicates %}
+  <div class="notice">
+    <strong>ممکن است این مشتری قبلاً ثبت شده باشد</strong>
+    ({% if duplicates.kind == 'national_id' %}کد ملی یکسان{% else %}تلفن و نام خانوادگی یکسان{% endif %}).
+    یکی را انتخاب کنید. هیچ ادغام خودکاری انجام نمی‌شود.
+  </div>
+  <fieldset class="panel">
+    <legend class="sr-only">انتخاب مشتری</legend>
+    {% for c in duplicates.customers %}
+    <label class="check"><input type="radio" name="customer_choice" value="{{ c.pk }}" required> وصل شدن به مشتری موجود: {{ c.first_name_fa }} {{ c.last_name_fa }} — <bdi>{{ c.first_name_en }} {{ c.last_name_en }}</bdi></label>
+    {% endfor %}
+    <label class="check"><input type="radio" name="customer_choice" value="new" required> این شخص دیگری است؛ مشتری جدید بساز</label>
+  </fieldset>
+  {% endif %}
+  {% if form.non_field_errors %}<div class="notice">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+  {% with field=form.service %}{% include "web/_field.html" %}{% endwith %}
+  <div class="form-grid">
+    {% with field=form.first_name_fa %}{% include "web/_field.html" %}{% endwith %}
+    {% with field=form.last_name_fa %}{% include "web/_field.html" %}{% endwith %}
+    {% with field=form.first_name_en %}{% include "web/_field.html" %}{% endwith %}
+    {% with field=form.last_name_en %}{% include "web/_field.html" %}{% endwith %}
+    {% with field=form.national_id %}{% include "web/_field.html" %}{% endwith %}
+    {% with field=form.phone_mobile %}{% include "web/_field.html" %}{% endwith %}
+  </div>
+  <div class="actions">
+    <button class="primary" type="submit">تشکیل پرونده و دریافت مدارک</button>
+    <a class="button" href="{% url 'today' %}">انصراف</a>
+  </div>
+</form>
+{% endblock %}

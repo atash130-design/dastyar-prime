@@ -4,9 +4,11 @@
 """
 
 import hashlib
+import io
 import secrets
 
 from django.core.exceptions import ValidationError
+from django.core.files.base import ContentFile
 
 MAX_FILE_SIZE = 40 * 1024 * 1024
 
@@ -47,7 +49,7 @@ def inspect_upload(uploaded):
     head = uploaded.read(32)
     detected = detect_type(head)
     if detected is None:
-        raise ValidationError("فقط فایل عکس (JPG، PNG، HEIC، WEBP) یا PDF مجاز است.")
+        raise ValidationError("فقط فایل عکس (JPG، PNG، WEBP، HEIC) یا PDF مجاز است.")
     uploaded.seek(0)
     digest = hashlib.sha256()
     for chunk in uploaded.chunks():
@@ -59,3 +61,22 @@ def inspect_upload(uploaded):
 
 def new_short_id():
     return "".join(secrets.choice(SHORT_ID_ALPHABET) for _ in range(6))
+
+
+def heic_to_jpeg(uploaded):
+    """تبدیل HEIC به JPG برای نمایش در مرورگر (جواب CTO دور دوم)."""
+    try:
+        import pillow_heif
+        from PIL import Image, ImageOps
+
+        pillow_heif.register_heif_opener()
+        uploaded.seek(0)
+        with Image.open(uploaded) as im:
+            im = ImageOps.exif_transpose(im).convert("RGB")
+            out = io.BytesIO()
+            im.save(out, "JPEG", quality=92)
+    except Exception:
+        raise ValidationError("تبدیل عکس HEIC ممکن نشد. لطفاً همین عکس را با فرمت JPG بفرستید.")
+    finally:
+        uploaded.seek(0)
+    return ContentFile(out.getvalue())

@@ -7,6 +7,7 @@
 - نقشه ساخت: `docs/build-plan.md`
 - گزارش آزمون‌ها: `docs/acceptance-report.md`
 - موارد باز: `docs/open-items.md`
+- جواب‌های CTO: `docs/cto-answers.md`، `docs/cto-answers-2.md`
 
 ## نصب و اجرا (محیط توسعه)
 
@@ -19,6 +20,8 @@ cp .env.example .env   # مقادیر را تنظیم کنید
 set -a && source .env && set +a
 python manage.py migrate
 python manage.py createsuperuser
+# فقط محیط آزمایشی: داده ساختگی
+python manage.py seed_demo --yes-this-is-a-test-environment
 python manage.py runserver
 ```
 

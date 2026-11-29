@@ -1,0 +1,49 @@
+{% extends "base.html" %}{% load static dastyar %}
+{% block content %}
+<section class="welcome">
+  <div>
+    <div class="kicker">میز کار امروز</div>
+    <h1>همه کارهای امروز، یک‌جا</h1>
+    <p>پرونده‌های باز، مدارک ناقص و آخرین پرونده‌ها را از همین‌جا دنبال کنید.</p>
+    {% if can_create_cases %}<a class="button primary" href="{% url 'case_new' %}">تشکیل پرونده جدید</a>{% endif %}
+    <a class="button" href="{% url 'case_search' %}">جست‌وجو</a>
+  </div>
+  <img src="{% static 'dastyar/img/icon.png' %}" alt="">
+</section>
+
+<section class="grid-3" aria-label="آمار">
+  {% for s in stats %}
+  <div class="stat {{ s.tone }}"><b>{{ s.value|fa }}</b><span>{{ s.label }}</span><small>{{ s.hint }}</small></div>
+  {% endfor %}
+</section>
+
+<section class="services" aria-label="خدمات فعال">
+  {% for s in services %}
+  <a class="service-card" href="{% if can_create_cases %}{% url 'case_new' %}?service={{ s.pk }}{% else %}{% url 'case_list' %}?service={{ s.code }}{% endif %}">
+    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H5V3Z"/><path d="M13 3v5h5M8 13l2 2 4-4"/></svg>
+    <span>{{ s.title }}<small>{% if can_create_cases %}تشکیل پرونده{% else %}پرونده‌های این خدمت{% endif %}</small></span>
+  </a>
+  {% empty %}
+  <div class="notice">هیچ خدمتی برای این دفتر فعال نشده است.</div>
+  {% endfor %}
+</section>
+
+<div class="grid">
+  <section class="panel">
+    <h2>تکمیل مدارک</h2>
+    {% for c in incomplete_cases %}{% include "web/_case_row.html" %}{% empty %}
+    <div class="empty">پرونده بازی با مدرک اجباری دریافت‌نشده نیست.</div>
+    {% endfor %}
+  </section>
+  <section class="panel">
+    <h2>آخرین پرونده‌ها</h2>
+    {% for c in recent_cases %}{% include "web/_case_row.html" %}{% empty %}
+    <div class="empty">هنوز پرونده‌ای نیست.</div>
+    {% endfor %}
+  </section>
+</div>
+<section class="panel">
+  <h2>اقدام‌های بعدی و پیگیری‌ها</h2>
+  <div class="empty">پیگیری‌ها، نوبت‌ها و موارد گذشته از موعد در قدم ۸ ساخته می‌شوند.</div>
+</section>
+{% endblock %}

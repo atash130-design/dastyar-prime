@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% load dastyar %}
+{% block breadcrumb %}<a href="{% url 'case_detail' case.pk %}?tab=documents"><bdi>{{ case.number }}</bdi> / مدارک</a>{% endblock %}
+{% block content %}
+<div class="heading">
+  <div><h1 style="font-size:20px">{{ attachment.display_name|bidi }}</h1><p class="muted">نام اصلی فایل: {{ attachment.stored_file.original_name|default:"—" }}</p></div>
+  <div class="actions">
+    <a class="button" href="{% url 'case_detail' case.pk %}?tab=documents">برگشت به مدارک</a>
+    <a class="button primary" href="{% url 'attachment_file' case.pk attachment.pk %}?download=1">دانلود</a>
+  </div>
+</div>
+<section class="preview-frame">
+  {% if error %}<div class="notice">{{ error }}</div>
+  {% elif attachment.stored_file.is_pdf %}
+    {% for p in pages %}<img loading="lazy" src="{% url 'attachment_page' case.pk attachment.pk p %}" alt="صفحه {{ p|fa }}">{% endfor %}
+  {% else %}
+    <img src="{% url 'attachment_file' case.pk attachment.pk %}" alt="{{ attachment.display_name }}">
+  {% endif %}
+</section>
+{% endblock %}

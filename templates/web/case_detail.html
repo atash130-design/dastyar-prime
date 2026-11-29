@@ -1,0 +1,201 @@
+{% extends "base.html" %}{% load dastyar %}
+{% block breadcrumb %}<a href="{% url 'case_list' %}">پرونده‌ها</a> / <bdi>{{ case.number }}</bdi>{% endblock %}
+{% block content %}
+<section class="case-banner">
+  <div>
+    <div class="number"><bdi>{{ case.display_name }}</bdi></div>
+    <div>{{ case.customer.first_name_fa }} {{ case.customer.last_name_fa }} · {{ case.service.title }}</div>
+    <div class="muted">تشکیل: {{ case.created_at|both_dates }}</div>
+  </div>
+  <div>
+    <span class="tag {% if not case.is_open %}grey{% endif %}">{{ case.status_title }}</span>
+    <div class="muted">مدارک اجباری: دریافت {{ completion.received_required|fa }} از {{ completion.total_required|fa }} · تأیید {{ completion.approved_required|fa }} از {{ completion.total_required|fa }}</div>
+  </div>
+</section>
+<ol class="progress" aria-label="مراحل پرونده">
+  {% for s in steps %}<li class="{% if s.done %}done{% elif s.current %}current{% endif %}" {% if s.current %}aria-current="step"{% endif %}>{{ s.title }}</li>{% endfor %}
+</ol>
+
+<nav class="tabs" aria-label="بخش‌های پرونده">
+  {% for key, label in tabs %}<a href="?tab={{ key }}" class="{% if tab == key %}active{% endif %}">{{ label }}</a>{% endfor %}
+</nav>
+
+{% if tab == "summary" %}
+<div class="grid">
+  <section class="panel">
+    <h2>وضعیت و مسئول پرونده</h2>
+    <p>مرحله فعلی: <strong>{{ case.status_title }}</strong></p>
+    {% if next_steps %}
+      {% if can_approve_steps %}
+      <form method="post" action="{% url 'case_status' case.pk %}" class="actions">
+        {% csrf_token %}
+        {% for code, t in next_steps %}
+        <button class="primary" name="to_status" value="{{ code }}" type="submit">تأیید و رفتن به «{{ t }}»</button>
+        {% endfor %}
+      </form>
+      <p class="muted">هیچ مرحله‌ای بدون تأیید مسئول دفتر پایان‌یافته فرض نمی‌شود.</p>
+      {% else %}
+      <p class="muted">تغییر مرحله فقط با تأیید مسئول دفتر انجام می‌شود.</p>
+      {% endif %}
+    {% else %}
+      <p class="muted">این پرونده بسته شده است.</p>
+    {% endif %}
+
+    <h3>مسئولان پرونده</h3>
+    {% for a in assignments %}
+      <div class="file"><span>{{ a.membership.user.get_full_name|default:a.membership.user.username }} ({{ a.membership.get_role_display }})</span>
+      {% if can_assign %}<form method="post" action="{% url 'case_assign' case.pk %}" class="inline-form">{% csrf_token %}<input type="hidden" name="membership" value="{{ a.membership_id }}"><button class="small danger" name="action" value="remove">برداشتن</button></form>{% endif %}
+      </div>
+    {% empty %}<p class="muted">پرونده به همکاری محول نشده است.</p>{% endfor %}
+    {% if can_assign and colleagues %}
+    <form method="post" action="{% url 'case_assign' case.pk %}" class="actions">
+      {% csrf_token %}
+      <select name="membership" aria-label="انتخاب همکار" style="width:auto">{% for c in colleagues %}<option value="{{ c.pk }}">{{ c.user.get_full_name|default:c.user.username }}</option>{% endfor %}</select>
+      <button type="submit">محول کردن</button>
+    </form>
+    {% endif %}
+  </section>
+  <section class="panel">
+    <h2>یادداشت</h2>
+    {% if can_edit %}
+    <form method="post" action="{% url 'case_note' case.pk %}">
+      {% csrf_token %}
+      <label class="sr-only" for="note">یادداشت</label>
+      <textarea id="note" name="note">{{ case.note }}</textarea>
+      <div class="actions"><button type="submit">ذخیره یادداشت</button></div>
+    </form>
+    {% else %}<p>{{ case.note|default:"—"|linebreaksbr }}</p>{% endif %}
+    <h3>مدارک ناقص</h3>
+    {% if completion.missing %}<ul>{% for m in completion.missing %}<li>{{ m }}</li>{% endfor %}</ul>{% else %}<p class="muted">همه مدارک اجباری دریافت شده است.</p>{% endif %}
+    <p class="muted">پیگیری‌ها و موعدها در قدم ۸ ساخته می‌شوند.</p>
+  </section>
+</div>
+
+{% elif tab == "documents" %}
+<div class="grid">
+  <section>
+    {% for d in documents %}
+    <article class="doc">
+      <div class="doc-head">
+        <h3>{{ d.item.title }} {% if d.item.is_required %}<span class="tag bad">اجباری</span>{% else %}<span class="tag grey">اختیاری</span>{% endif %}</h3>
+        <span class="tag {% if d.status == 'approved' %}ok{% elif d.status == 'needs_replacement' %}bad{% elif d.status == 'not_received' %}warn{% elif d.status == 'not_needed' %}grey{% endif %}">{{ d.get_status_display }}</span>
+      </div>
+      {% for a in d.active_attachments %}
+      <div class="file">
+        <span class="name">{{ a.display_name|bidi }}{% if d.item.multi_page %} {% if a.page_approved_at %}<span class="tag ok">صفحه تأیید شد</span>{% else %}<span class="tag warn">صفحه تأییدنشده</span>{% endif %}{% endif %}</span>
+        <span class="inline-form">
+          <a class="button small" href="{% url 'attachment_preview' case.pk a.pk %}">مشاهده</a>
+          <a class="button small" href="{% url 'attachment_file' case.pk a.pk %}?download=1">دانلود</a>
+          {% if can_approve_documents and d.item.multi_page and not a.page_approved_at %}
+          <form method="post" action="{% url 'attachment_action' case.pk a.pk %}" class="inline-form">{% csrf_token %}<button class="small" name="action" value="approve_page">تأیید صفحه</button></form>
+          {% endif %}
+          {% if can_edit %}
+          <form method="post" action="{% url 'attachment_action' case.pk a.pk %}" class="inline-form">{% csrf_token %}<button class="small danger" name="action" value="set_aside">کنار گذاشتن</button></form>
+          {% endif %}
+        </span>
+      </div>
+      {% endfor %}
+      {% if d.set_aside_attachments %}
+      <details><summary>مدارک کنارگذاشته‌شده ({{ d.set_aside_attachments|length|fa }})</summary>
+        {% for a in d.set_aside_attachments %}
+        <div class="file"><span class="name">{{ a.display_name|bidi }}</span>
+          {% if can_edit %}<form method="post" action="{% url 'attachment_action' case.pk a.pk %}" class="inline-form">{% csrf_token %}<button class="small" name="action" value="restore">بازگرداندن</button></form>{% endif %}
+        </div>
+        {% endfor %}
+      </details>
+      {% endif %}
+      {% if can_edit %}
+      <div class="actions">
+        <form method="post" enctype="multipart/form-data" action="{% url 'document_upload' case.pk d.pk %}" class="inline-form">
+          {% csrf_token %}
+          <label class="sr-only" for="file-{{ d.pk }}">فایل {{ d.item.title }}</label>
+          <input id="file-{{ d.pk }}" type="file" name="file" accept="image/jpeg,image/png,image/webp,image/heic,.heic,application/pdf" required>
+          <button class="small primary" type="submit">{% if d.item.multi_page and d.active_attachments %}افزودن صفحه{% else %}افزودن مدرک{% endif %}</button>
+        </form>
+        <form method="post" action="{% url 'document_status' case.pk d.pk %}" class="inline-form">
+          {% csrf_token %}
+          <label class="sr-only" for="status-{{ d.pk }}">وضعیت</label>
+          <select id="status-{{ d.pk }}" name="status">
+            {% for value, label in statuses %}
+              {% if value == 'approved' and not can_approve_documents %}{% elif value == 'not_needed' and d.item.is_required %}{% else %}
+              <option value="{{ value }}" {% if d.status == value %}selected{% endif %}>{{ label }}</option>
+              {% endif %}
+            {% endfor %}
+          </select>
+          <button class="small" type="submit">ثبت وضعیت</button>
+        </form>
+        {% if reusable %}
+        <form method="post" action="{% url 'document_reuse' case.pk d.pk %}" class="inline-form">
+          {% csrf_token %}
+          <label class="sr-only" for="reuse-{{ d.pk }}">مدرک موجود مشتری</label>
+          <select id="reuse-{{ d.pk }}" name="file">{% for f in reusable %}<option value="{{ f.pk }}">{{ f.original_name|default:f.short_id }} ({{ f.uploaded_at|shamsi }})</option>{% endfor %}</select>
+          <button class="small" type="submit">استفاده از مدرک موجود</button>
+        </form>
+        {% endif %}
+      </div>
+      {% endif %}
+    </article>
+    {% endfor %}
+  </section>
+  <aside>
+    <section class="panel">
+      <h2>شمارنده مدارک</h2>
+      <p><span class="counter">{{ completion.received_required|fa }} از {{ completion.total_required|fa }}</span> دریافت‌شده</p>
+      <p><span class="counter">{{ completion.approved_required|fa }} از {{ completion.total_required|fa }}</span> تأییدشده</p>
+      <p class="muted">دریافت مدرک به معنای تأیید آن نیست.</p>
+    </section>
+    <section class="panel">
+      <h2>درخواست مدارک ناقص</h2>
+      <pre class="copy" id="missing-text">{{ missing_text }}</pre>
+      <button type="button" data-copy="missing-text">کپی برای واتس‌اپ یا ایمیل</button>
+    </section>
+  </aside>
+</div>
+
+{% elif tab == "profile" %}
+<section class="panel">
+  <h2>مشخصات مشتری</h2>
+  {% if can_edit %}
+  <form method="post" action="{% url 'customer_update' case.pk %}">
+    {% csrf_token %}
+    <div class="form-grid">{% for field in customer_form %}{% include "web/_field.html" %}{% endfor %}</div>
+    <div class="actions"><button class="primary" type="submit">ذخیره مشخصات</button><span class="muted">هر اصلاح در سابقه پرونده ثبت می‌شود.</span></div>
+  </form>
+  {% else %}
+  <p>{{ case.customer.first_name_fa }} {{ case.customer.last_name_fa }} — <bdi>{{ case.customer.first_name_en }} {{ case.customer.last_name_en }}</bdi></p>
+  {% endif %}
+</section>
+<section class="panel">
+  <h2>فرم ۰۰۱</h2>
+  <div class="empty">پرسشنامه و پیش‌نمایش فرم ۰۰۱ در قدم ۴ ساخته می‌شود.</div>
+</section>
+
+{% elif tab == "costs" %}
+<section class="panel">
+  <h2>هزینه‌ها</h2>
+  <div class="empty">هزینه‌ها، پرداخت مشتری، تسویه دوطرفه و مبلغ امانی در قدم ۷ ساخته می‌شوند.</div>
+</section>
+
+{% elif tab == "history" %}
+<section class="panel table-wrap">
+  <h2>سابقه اقدامات</h2>
+  <table>
+    <thead><tr><th>زمان</th><th>اقدام</th><th>انجام‌دهنده</th><th>نقش</th></tr></thead>
+    <tbody>
+      {% for log in logs %}
+      <tr><td>{{ log.created_at|both_dates }} <span class="ltr">{{ log.created_at|time:"H:i" }}</span></td><td>{{ log.title }}</td><td>{{ log.user.get_full_name|default:log.user.username }}</td><td>{{ log.get_role_display }}</td></tr>
+      {% empty %}<tr><td colspan="4"><div class="empty">سابقه‌ای ثبت نشده است.</div></td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+<script>
+document.querySelectorAll('[data-copy]').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    var text = document.getElementById(btn.dataset.copy).innerText;
+    navigator.clipboard.writeText(text).then(function () { btn.textContent = 'کپی شد'; });
+  });
+});
+</script>
+{% endblock %}

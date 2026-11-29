@@ -128,6 +128,10 @@ def _stored_file_path(instance, filename):
     return f"{instance.office_id}/{instance.customer_id}/{instance.id}{instance.extension}"
 
 
+def _converted_file_path(instance, filename):
+    return f"{instance.office_id}/{instance.customer_id}/{instance.id}.converted.jpg"
+
+
 class StoredFile(models.Model):
     """فایل اصلی در پوشه مشتری. محتوا پس از ذخیره تغییر نمی‌کند."""
 
@@ -135,6 +139,10 @@ class StoredFile(models.Model):
     office = models.ForeignKey(Office, on_delete=models.PROTECT, related_name="stored_files")
     customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="stored_files")
     file = models.FileField(storage=private_storage, upload_to=_stored_file_path, max_length=300)
+    # نسخه قابل نمایش برای فایل‌هایی که مرورگر نشان نمی‌دهد (HEIC → JPG). اصل فایل حفظ می‌شود.
+    converted_file = models.FileField(
+        storage=private_storage, upload_to=_converted_file_path, max_length=300, blank=True
+    )
     extension = models.CharField(max_length=8)
     content_type = models.CharField(max_length=64)
     size = models.PositiveBigIntegerField()
@@ -143,6 +151,22 @@ class StoredFile(models.Model):
     short_id = models.CharField("شناسه ۶ حرفی", max_length=6)
     uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    @property
+    def working_file(self):
+        return self.converted_file if self.converted_file else self.file
+
+    @property
+    def working_extension(self):
+        return ".jpg" if self.converted_file else self.extension
+
+    @property
+    def working_content_type(self):
+        return "image/jpeg" if self.converted_file else self.content_type
+
+    @property
+    def is_pdf(self):
+        return self.content_type == "application/pdf"
 
     class Meta:
         verbose_name = "فایل"

@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="heading"><div><h1>تنظیمات شخصی</h1><p class="muted">تم شخصی فقط ظاهر حساب شما را تغییر می‌دهد؛ روی ظاهر سایر کاربران و چاپ فرم رسمی اثری ندارد.</p></div></div>
+<section class="panel">
+  <h2>رنگ‌ها</h2>
+  <form method="post">
+    {% csrf_token %}
+    <div class="grid-3">
+      {% for field in form %}
+      <label>{{ field.label }}{{ field }}<input class="ltr" aria-label="کد HEX {{ field.label }}" data-hex-for="{{ field.id_for_label }}" value="{{ field.value }}" maxlength="7" pattern="#[0-9A-Fa-f]{6}">{% if field.errors %}<ul class="errorlist">{% for e in field.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}</label>
+      {% endfor %}
+    </div>
+    <div class="actions">
+      <button class="primary" type="submit">ذخیره تم</button>
+      <button type="submit" name="action" value="reset" formnovalidate>بازنشانی به رنگ‌های پیش‌فرض</button>
+    </div>
+  </form>
+  <p class="muted">پیش‌فرض: مرجانی <span class="ltr">#E8795B</span>، استخوانی <span class="ltr">#F7EFE6</span>، ذغالی <span class="ltr">#2F3532</span></p>
+</section>
+<script>
+document.querySelectorAll('[data-hex-for]').forEach(function (hex) {
+  var color = document.getElementById(hex.dataset.hexFor);
+  color.addEventListener('input', function () { hex.value = color.value.toUpperCase(); });
+  hex.addEventListener('input', function () { if (/^#[0-9A-Fa-f]{6}$/.test(hex.value)) color.value = hex.value; });
+});
+</script>
+{% endblock %}

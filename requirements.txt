@@ -1,2 +1,11 @@
 Django==5.2.19
 psycopg[binary]==3.2.13
+# پشته مصوب CTO برای PDF و تصویر (docs/cto-answers-2.md)
+reportlab==5.0.1
+pypdf==6.17.0
+pypdfium2==5.14.0
+Pillow==13.0.0.post1
+arabic-reshaper==3.1.0
+python-bidi==0.6.12
+# باز کردن HEIC برای تبدیل به JPG (Pillow به‌تنهایی HEIC را نمی‌خواند)
+pillow-heif==1.9.0
