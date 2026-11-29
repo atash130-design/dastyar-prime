@@ -55,8 +55,8 @@ class ZoomPanInTheRealBrowserTests(StaticLiveServerTestCase):
             "NODE_PATH": __import__("os").environ.get("NODE_PATH", ""),
         }
         result = subprocess.run(["node", str(SCRIPT)], capture_output=True, text=True, timeout=120, env=env)
-        if result.returncode == 3 or "NO_PLAYWRIGHT" in result.stdout:
-            self.skipTest("playwright در دسترس نیست")
+        if result.returncode == 3 or "NO_PLAYWRIGHT" in result.stdout or "NO_BROWSER" in result.stdout:
+            self.skipTest("playwright یا مرورگر Chromium در دسترس نیست")
         self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
         return json.loads(result.stdout.strip().splitlines()[-1])
 
@@ -114,6 +114,13 @@ class ZoomPanInTheRealBrowserTests(StaticLiveServerTestCase):
         self.assertTrue(back["outDisabled"])
         self.assertEqual(back["cursor"], "default")
         self.assertEqual(back["level"], "۱۰۰٪")
+
+        # ۵.۱) زوم اوت با صفحه‌کلید و Ctrl + چرخ هم از نمای کامل کوچک‌تر نمی‌شود
+        for key in ("minusAtFull", "wheelOutAtFull"):
+            self.assertAlmostEqual(m[key]["scale"], fit["scale"], places=6, msg=key)
+            self.assertAlmostEqual(m[key]["tx"], fit["tx"], delta=0.01, msg=key)
+            self.assertAlmostEqual(m[key]["ty"], fit["ty"], delta=0.01, msg=key)
+            self.assertEqual(m[key]["level"], "۱۰۰٪", key)
 
         # ۶) در نمای کامل کشیدن چیزی را جابه‌جا نمی‌کند
         self.assertAlmostEqual(m["dragAtFull"]["tx"], fit["tx"], delta=0.01)

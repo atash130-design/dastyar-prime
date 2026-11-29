@@ -4,7 +4,17 @@ let chromium;
 try { ({ chromium } = require('playwright')); } catch (e) { console.log('NO_PLAYWRIGHT'); process.exit(3); }
 
 (async () => {
-  const browser = await chromium.launch();
+  // اگر محیط مرورگر را در مسیر دیگری نصب کرده، با CHROMIUM_PATH معرفی می‌شود؛ وگرنه مسیر پیش‌فرض playwright
+  const fs = require('fs');
+  const candidates = [process.env.CHROMIUM_PATH, '/opt/pw-browsers/chromium'].filter(Boolean);
+  const executablePath = candidates.find((p) => { try { return fs.existsSync(p); } catch (e) { return false; } });
+  let browser;
+  try {
+    browser = await chromium.launch(executablePath ? { executablePath } : {});
+  } catch (e) {
+    console.log('NO_BROWSER');
+    process.exit(3);
+  }
   const page = await browser.newPage({ viewport: { width: 1366, height: 900 } });
   const out = {};
   const measure = () => page.evaluate(() => {
@@ -69,6 +79,17 @@ try { ({ chromium } = require('playwright')); } catch (e) { console.log('NO_PLAY
   await page.mouse.move(cx, cy); await page.mouse.down();
   await page.mouse.move(cx - 80, cy - 80, { steps: 4 }); await page.mouse.up();
   out.dragAtFull = await measure();
+
+  // در نمای کامل، زوم اوت با صفحه‌کلید و Ctrl + چرخ هم تصویر را کوچک‌تر از نمای کامل نمی‌کند
+  await stage.focus();
+  await page.keyboard.press('-');
+  out.minusAtFull = await measure();
+  await page.evaluate(() => {
+    const s = document.querySelector('[data-zoom-viewer] .zoom-stage');
+    const r = s.getBoundingClientRect();
+    s.dispatchEvent(new WheelEvent('wheel', { deltaY: 120, ctrlKey: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true }));
+  });
+  out.wheelOutAtFull = await measure();
 
   // Ctrl + چرخ
   await page.evaluate(() => {
