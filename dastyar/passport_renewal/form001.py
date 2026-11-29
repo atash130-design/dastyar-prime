@@ -239,23 +239,40 @@ CUSTOMER_SOURCES = {
 }
 
 
+LATIN_NAME_TARGETS = ("first_en", "last_en")
+
+
 def suggest(case, data):
     """
     پیشنهاد برای فیلدهای خالی و بدون ابهام (بند ۳۵). خروجی:
     {فیلد: {"value", "source", "needs_review", "conflict"}}
+
+    قانون دور نهم: همه این‌ها فقط پیشنهادند و بدون تأیید ذخیره نمی‌شوند. نام لاتین فقط از منبع گذرنامه
+    می‌آید (واردشده از گذرنامه هنگام تشکیل پرونده، یا خواندن خودکار قدم ۵)؛ هرگز از برگردان نام فارسی
+    ساخته نمی‌شود، و «نام پدر انگلیسی» که منبعی ندارد هیچ‌وقت پیشنهاد نمی‌شود. اگر منبع نباشد، فیلد خالی می‌ماند.
     """
+    from dastyar.customers.models import Customer
+
     out = {}
     customer = case.customer
     for key, attr in CUSTOMER_SOURCES.items():
+        if key in LATIN_NAME_TARGETS and customer.latin_name_source not in Customer.LATIN_SOURCES:
+            continue
         source_value = normalize(key, getattr(customer, attr, ""))
         if not source_value:
             continue
+        source_label = "مشخصات مشتری"
+        if key in LATIN_NAME_TARGETS:
+            source_label = (
+                "خواندن گذرنامه" if customer.latin_name_source == Customer.LATIN_FROM_PASSPORT_READING
+                else "نام انگلیسی واردشده از گذرنامه هنگام تشکیل پرونده"
+            )
         current = data.get(key) or ""
         if not current:
-            out[key] = {"value": source_value, "source": "مشخصات مشتری", "needs_review": False, "conflict": False}
+            out[key] = {"value": source_value, "source": source_label, "needs_review": False, "conflict": False}
         elif current != source_value:
             # مقدار تأییدشده بدون اجازه جایگزین نمی‌شود؛ فقط اختلاف نمایش داده می‌شود (بند ۳۲).
-            out[key] = {"value": source_value, "source": "مشخصات مشتری", "needs_review": True, "conflict": True}
+            out[key] = {"value": source_value, "source": source_label, "needs_review": True, "conflict": True}
     if not data.get("issue_place") and data.get("birth_place"):
         out["issue_place"] = {
             "value": data["birth_place"], "source": "محل تولد (پیش‌فرض محل صدور؛ تأیید جداگانه لازم است)",

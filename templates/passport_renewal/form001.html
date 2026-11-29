@@ -14,16 +14,22 @@
   {% if s.image_problem %}<div class="notice">{{ s.image_problem }}</div>{% endif %}
 
   {% if f1.can_edit and f1.has_suggestions %}
-  <form method="post" action="{% url 'form001_accept' case.pk %}" class="actions">
-    {% csrf_token %}<input type="hidden" name="all" value="1">
-    <button type="submit">پذیرش همه پیشنهادهای فیلدهای خالی</button>
-    <span class="muted">پیشنهادهای مغایر با پاسخ موجود جداگانه نمایش داده می‌شوند.</span>
-  </form>
+  <div class="notice suggestion-banner">
+    <strong>{{ f1.pending_suggestions|fa }} پیشنهاد در انتظار تأیید شما</strong> —
+    فیلدهای خالی با مقدار پیشنهادی (خط‌چین و برچسب «پیشنهادی») پر شده‌اند. هیچ‌کدام تا تأیید ذخیره نمی‌شوند و روی فرم چاپ نمی‌شوند.
+    نام انگلیسی فقط از گذرنامه می‌آید و هرگز از برگردان نام فارسی ساخته نمی‌شود؛ بدون منبع، فیلد خالی می‌ماند.
+    <form method="post" action="{% url 'form001_accept' case.pk %}" class="actions">
+      {% csrf_token %}<input type="hidden" name="all" value="1">
+      <button class="primary" type="submit">تأیید همه پیشنهادها</button>
+      <span class="muted">پیشنهادهای مغایر با پاسخ موجود جدا نمایش داده می‌شوند و با این دکمه اعمال نمی‌شوند.</span>
+    </form>
+  </div>
   {% endif %}
 </section>
 
 {# فرم‌های کمکی بیرون از پرسشنامه؛ دکمه‌ها با ویژگی form به آن‌ها وصل می‌شوند (فرم تودرتو مجاز نیست). #}
 <form id="f1-accept" method="post" action="{% url 'form001_accept' case.pk %}">{% csrf_token %}</form>
+<form id="f1-dismiss" method="post" action="{% url 'form001_dismiss' case.pk %}">{% csrf_token %}</form>
 <form id="f1-review" method="post" action="{% url 'form001_review' case.pk %}">{% csrf_token %}</form>
 <form id="f1-blank-on" method="post" action="{% url 'form001_blank' case.pk %}">{% csrf_token %}<input type="hidden" name="on" value="1"></form>
 <form id="f1-blank-off" method="post" action="{% url 'form001_blank' case.pk %}">{% csrf_token %}<input type="hidden" name="on" value="0"></form>
@@ -39,6 +45,7 @@
       {% for row in section.rows %}
         <div data-field="{{ row.spec.key }}" {% if not row.visible %}hidden{% endif %} class="{% if row.spec.long %}span-2{% endif %}">
           <label for="f1-{{ row.spec.key }}">{{ row.spec.label }}{% if row.spec.required %} <span aria-hidden="true">*</span>{% endif %}
+          {% if row.prefill %}<span class="tag warn">پیشنهادی — تأییدنشده</span>{% endif %}
           {% if row.needs_review %}<span class="tag warn">نیازمند تأیید</span>{% endif %}
           {% if row.blank_confirmed %}<span class="tag grey">خالی تأییدشده</span>{% endif %}
           {% if row.spec.key == "last_exit_border" %}
@@ -55,16 +62,24 @@
           {% elif row.spec.long %}
             <textarea id="f1-{{ row.spec.key }}" name="{{ row.spec.key }}" {% if not f1.can_edit %}readonly{% endif %}>{{ row.value }}</textarea>
           {% else %}
-            <input id="f1-{{ row.spec.key }}" name="{{ row.spec.key }}" value="{{ row.value }}" {% if row.spec.ltr %}class="ltr" dir="ltr"{% endif %} {% if not f1.can_edit %}readonly{% endif %} autocomplete="off">
+            <input id="f1-{{ row.spec.key }}" name="{{ row.spec.key }}" value="{% if row.prefill %}{{ row.prefill }}{% else %}{{ row.value }}{% endif %}"
+              class="{% if row.spec.ltr %}ltr {% endif %}{% if row.prefill %}is-suggested{% endif %}" {% if row.spec.ltr %}dir="ltr"{% endif %} {% if not f1.can_edit %}readonly{% endif %} autocomplete="off">
+            {% if row.prefill %}<input type="hidden" name="suggested__{{ row.spec.key }}" value="{{ row.suggested_raw }}">{% endif %}
           {% endif %}
           </label>
           {% if row.spec.help %}<div class="muted field-help">{{ row.spec.help }}</div>{% endif %}
           {% if row.error %}<ul class="errorlist"><li>{{ row.error }}</li></ul>{% elif row.missing %}<div class="field-note">اجباری و خالی</div>{% endif %}
           {% if row.suggestion and f1.can_edit %}
           <div class="suggestion">
-            {% if row.suggestion.conflict %}مقدار دیگر در {{ row.suggestion.source }}:{% else %}پیشنهاد از {{ row.suggestion.source }}:{% endif %}
+            {% if row.suggestion.conflict %}مقدار دیگر در {{ row.suggestion.source }}:
             <bdi>{{ row.suggestion.value|numeric_field:row.spec.key }}</bdi>
-            <button class="small" form="f1-accept" name="key" value="{{ row.spec.key }}">{% if row.suggestion.conflict %}جایگزین کن{% else %}بپذیر{% endif %}</button>
+            <button class="small" form="f1-accept" name="key" value="{{ row.spec.key }}">جایگزین کن</button>
+            {% else %}منبع پیشنهاد: {{ row.suggestion.source }}
+            {% if row.prefill %}<button class="small primary" form="f1-accept" name="key" value="{{ row.spec.key }}">تأیید</button>{% else %}
+            <bdi>{{ row.suggestion.value|numeric_field:row.spec.key }}</bdi>
+            <button class="small" form="f1-accept" name="key" value="{{ row.spec.key }}">تأیید</button>{% endif %}
+            {% endif %}
+            <button class="small" form="f1-dismiss" name="key" value="{{ row.spec.key }}">رد</button>
           </div>
           {% endif %}
           {% if f1.can_approve %}

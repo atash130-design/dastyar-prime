@@ -233,6 +233,8 @@ fieldset.panel legend { padding: 0 6px; }
 .span-2 { grid-column: 1 / -1; }
 .field-help { font-size: 12px; margin: -6px 0 6px; }
 .field-note { font-size: 12px; color: var(--warn); margin: -6px 0 6px; }
+input.is-suggested, input.is-suggested:focus { background: var(--cream); border-style: dashed; border-color: var(--amber); }
+.suggestion-banner strong { display: block; margin-bottom: 4px; }
 .suggestion { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; background: var(--cream); border: 1px dashed var(--line); border-radius: 8px; padding: 6px 10px; margin: -4px 0 8px; }
 [data-field] > .small { margin: 0 0 10px 6px; }
 .viewer-pick { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }

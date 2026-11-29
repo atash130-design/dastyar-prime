@@ -282,7 +282,7 @@ class Form001UiTests(Base):
         url = reverse("case_detail", args=[self.case.pk]) + "?tab=profile"
         r = self.client.get(url)
         self.assertContains(r, "پرسشنامه فرم ۰۰۱")
-        self.assertContains(r, "پذیرش همه پیشنهادهای فیلدهای خالی")
+        self.assertContains(r, "تأیید همه پیشنهادها")
         self.assertContains(r, "فرودگاه بین‌المللی امام خمینی")
         self.client.post(reverse("form001_save", args=[self.case.pk]), complete_answers())
         self.client.post(reverse("form001_approve", args=[self.case.pk]))

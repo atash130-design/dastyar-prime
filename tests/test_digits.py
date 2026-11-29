@@ -289,7 +289,8 @@ class DisplayIsPersianTests(Base):
         # فرم مشخصات مشتری اول می‌آید، پرسشنامه ۰۰۱ بعد از آن
         self.assertEqual(p.inputs["phone_mobile"][0], "416-555-0100")  # تلفن لاتین
         self.assertEqual(p.inputs["national_id"][0], to_fa(self.nid))
-        self.assertEqual(p.inputs["national_id"][-1], "")  # پرسشنامه هنوز پر نشده؛ فقط پیشنهاد دارد
+        # پرسشنامه هنوز تأیید نشده؛ کد ملی فقط پیشنهادی و پیش‌پُر (فارسی) است
+        self.assertEqual(p.inputs["national_id"][-1], to_fa(self.nid))
         self.assertContains(r, to_fa(self.nid))  # پیشنهاد کد ملی از مشخصات مشتری
 
     def test_saved_version_table_shows_persian(self):

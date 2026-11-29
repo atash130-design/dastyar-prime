@@ -59,4 +59,6 @@ def customer(office, last_name_en="TESTSURNAME", last_name_fa="خانوادگی�
         last_name_fa=last_name_fa,
         first_name_en=f"TESTNAME{n}",
         last_name_en=last_name_en,
+        # مشتری عادی: نام انگلیسی هنگام تشکیل پرونده از گذرنامه وارد شده است
+        latin_name_source=Customer.LATIN_FROM_PASSPORT_ENTRY,
     )

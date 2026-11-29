@@ -55,6 +55,7 @@ class Command(BaseCommand):
             customer, _ = Customer.objects.get_or_create(
                 office=office, last_name_en=en_last,
                 defaults={"first_name_fa": fa_first, "last_name_fa": fa_last, "first_name_en": en_first,
+                          "latin_name_source": Customer.LATIN_FROM_PASSPORT_ENTRY,
                           "phone_mobile": "416-555-01" + str(len(fa_last))},
             )
             cases.open_case(resp, customer, service)

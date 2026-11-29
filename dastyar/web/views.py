@@ -54,7 +54,8 @@ ACTION_TITLES = {
     "documents.page_approved": "تأیید صفحه",
     "documents.status_changed": "تغییر وضعیت مدرک",
     "form001.draft_saved": "ذخیره پیش‌نویس فرم ۰۰۱",
-    "form001.suggestions_accepted": "پذیرش پیشنهادهای فرم ۰۰۱",
+    "form001.suggestions_accepted": "تأیید پیشنهادهای فرم ۰۰۱",
+    "form001.suggestion_dismissed": "رد پیشنهاد فرم ۰۰۱",
     "form001.value_confirmed": "تأیید مقدار پیشنهادی فرم ۰۰۱",
     "form001.blank_confirmed": "تأیید خالی‌ماندن فیلد فرم ۰۰۱",
     "form001.blank_unconfirmed": "لغو تأیید خالی‌ماندن فیلد",
@@ -249,6 +250,8 @@ def case_new(request):
                             last_name_fa=data["last_name_fa"].strip(),
                             first_name_en=data["first_name_en"],
                             last_name_en=data["last_name_en"],
+                            # فرم تشکیل پرونده «مطابق گذرنامه» است؛ منبع ثبت می‌شود (cto-answers-9)
+                            latin_name_source=Customer.LATIN_FROM_PASSPORT_ENTRY,
                             national_id=data["national_id"],
                             phone_mobile=data["phone_mobile"],
                         )

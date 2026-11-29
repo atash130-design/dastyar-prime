@@ -17,6 +17,16 @@ class Customer(models.Model):
     last_name_fa = models.CharField("نام خانوادگی فارسی", max_length=100, blank=True)
     first_name_en = models.CharField("نام انگلیسی", max_length=100)
     last_name_en = models.CharField("نام خانوادگی انگلیسی", max_length=100)
+    # منبع نام انگلیسی (docs/cto-answers-9.md): نام لاتین فقط از گذرنامه می‌آید و هرگز از برگردان فارسی
+    # ساخته نمی‌شود. بدون منبع، نام لاتین پیشنهاد خودکار فرم ۰۰۱ نمی‌شود.
+    LATIN_FROM_PASSPORT_ENTRY = "passport_entry"  # دفتر هنگام تشکیل پرونده عیناً از گذرنامه وارد کرده
+    LATIN_FROM_PASSPORT_READING = "passport_reading"  # خواندن خودکار گذرنامه (MRZ / صفحه مشخصات)، قدم ۵
+    LATIN_SOURCES = (LATIN_FROM_PASSPORT_ENTRY, LATIN_FROM_PASSPORT_READING)
+    latin_name_source = models.CharField(
+        "منبع نام انگلیسی", max_length=24, blank=True,
+        choices=[(LATIN_FROM_PASSPORT_ENTRY, "واردشده از گذرنامه هنگام تشکیل پرونده"),
+                 (LATIN_FROM_PASSPORT_READING, "خوانده‌شده از گذرنامه")],
+    )
     # کلید اصلی تشخیص مشتری تکراری (تصمیم CTO). ممکن است هنوز وارد نشده باشد.
     national_id = models.CharField("کد ملی", max_length=10, blank=True, validators=[validate_national_id])
     phone_mobile = models.CharField("تلفن همراه", max_length=32, blank=True)

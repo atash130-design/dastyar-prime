@@ -85,9 +85,53 @@ def save_draft(membership, case, submitted):
     return draft, form001.validate(data_of(draft))
 
 
+def available_suggestions(case, draft):
+    """
+    پیشنهادهای فعلی بدون پیشنهادهای ردشده (همان مقدار). هیچ‌کدام ذخیره نشده‌اند:
+    تا صاحب کار تأیید نکند در پیش‌نویس نیستند و روی فرم چاپ نمی‌شوند.
+    """
+    dismissed = draft.dismissed or {}
+    return {
+        key: s for key, s in form001.suggest(case, data_of(draft)).items()
+        if dismissed.get(key) != s["value"]
+    }
+
+
 def suggestions(membership, case):
     draft = get_draft(membership, case)
-    return form001.suggest(case, data_of(draft))
+    return available_suggestions(case, draft)
+
+
+def filter_unconfirmed(membership, case, submitted, suggested):
+    """
+    فیلد پیشنهادی که صاحب کار دست نزده (همان مقدار پیشنهاد) تأیید نشده است و ذخیره نمی‌شود؛
+    اگر مقدار را اصلاح کرده باشد، همان مقدار اصلاح‌شده خودش ذخیره می‌شود.
+    خروجی: (submitted بدون پیشنهادهای تأییدنشده، فهرست فیلدهای تأییدنشده).
+    """
+    draft = get_draft(membership, case)
+    clean, skipped = dict(submitted), []
+    for key, suggested_value in suggested.items():
+        if key not in clean or getattr(draft, key, ""):
+            continue
+        if form001.normalize(key, clean[key]) == form001.normalize(key, suggested_value):
+            clean.pop(key)
+            skipped.append(key)
+    return clean, skipped
+
+
+def dismiss_suggestion(membership, case, key):
+    """رد پیشنهاد: همان مقدار دوباره پیشنهاد نمی‌شود؛ اگر منبع عوض شود دوباره پیشنهاد می‌شود."""
+    _require_edit(membership, case)
+    if key not in form001.FIELD_KEYS:
+        raise ValidationError("فیلد نامعتبر است.")
+    with transaction.atomic():
+        draft = Form001Draft.objects.select_for_update().get_or_create(case=case)[0]
+        s = form001.suggest(case, data_of(draft)).get(key)
+        if s:
+            draft.dismissed = {**(draft.dismissed or {}), key: s["value"]}
+            draft.save(update_fields=["dismissed", "updated_at"])
+            log_action(membership, "form001.suggestion_dismissed", case, field=key)
+    return draft
 
 
 def accept_suggestions(membership, case, keys):
@@ -95,7 +139,7 @@ def accept_suggestions(membership, case, keys):
     _require_edit(membership, case)
     with transaction.atomic():
         draft = Form001Draft.objects.select_for_update().get_or_create(case=case)[0]
-        available = form001.suggest(case, data_of(draft))
+        available = available_suggestions(case, draft)
         applied = []
         for key in keys:
             s = available.get(key)

@@ -108,6 +108,9 @@ class Form001Draft(models.Model):
         choices=[("full", "کل تصویر"), ("top", "نیمه بالا"), ("bottom", "نیمه پایین")],
     )
 
+    # پیشنهادهای ردشده: {فیلد: مقداری که رد شد}. همان مقدار دوباره پیشنهاد نمی‌شود (بند ۳: تأیید، رد یا اصلاح).
+    dismissed = models.JSONField(default=dict, blank=True)
+
     # فیلدهای اجباری که خالی‌ماندنشان صریحاً تأیید شده (بند ۳۸)
     confirmed_blank = models.JSONField(default=list, blank=True)
     # فیلدهای پیشنهادی که باید جداگانه تأیید شوند (مثلاً محل صدور، مرز پیش‌فرض)

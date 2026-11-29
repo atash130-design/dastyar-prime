@@ -10,6 +10,7 @@ from django.views.decorators.http import require_POST
 from dastyar.cases import operations as cases
 from dastyar.cases.operations import can_edit_case
 from dastyar.core.access import Permission, scope_for
+from dastyar.core.digits import to_persian
 from dastyar.documents.models import DocumentAttachment
 from dastyar.web.views import _content_disposition, member_required
 
@@ -34,11 +35,20 @@ def _message_error(request, exc):
     messages.error(request, text)
 
 
+def _prefill(spec, suggestions, data, visible, display):
+    """مقدار پیش‌پُر برای فیلد متنی خالی (نه انتخابی و نه مرز)؛ وگرنه None."""
+    s = suggestions.get(spec.key)
+    if (s is None or s["conflict"] or data.get(spec.key) or spec.choices or spec.key not in visible
+            or spec.key == "last_exit_border"):
+        return None
+    return form001.display_value(spec.key, s["value"]) if display else s["value"]
+
+
 def form001_panel(request, membership, case):
     draft = ops.get_draft(membership, case)
     data = ops.data_of(draft)
     st = ops.status(case, draft)
-    suggestions = form001.suggest(case, data)
+    suggestions = ops.available_suggestions(case, draft)
     visible = set(form001.visible_fields(data))
     sections = []
     for code, title, hint in form001.SECTIONS:
@@ -55,6 +65,9 @@ def form001_panel(request, membership, case):
                 "blank_confirmed": spec.key in draft.confirmed_blank,
                 "needs_review": spec.key in draft.needs_review,
                 "suggestion": suggestions.get(spec.key),
+                # پیشنهاد بدون اختلاف روی فیلد متنی خالی: پیش‌پُر نشان داده می‌شود ولی تا تأیید ذخیره نمی‌شود
+                "prefill": _prefill(spec, suggestions, data, visible, display=True),
+                "suggested_raw": _prefill(spec, suggestions, data, visible, display=False),
             })
         sections.append({"code": code, "title": title, "hint": hint, "rows": rows})
     # مدرک کنار فرم (بند ۷۱)
@@ -79,6 +92,7 @@ def form001_panel(request, membership, case):
             "review_labels": [labels[k] for k in st["needs_review"]],
             "blank_labels": [labels[k] for k in st["blank_confirmed"]],
             "has_suggestions": any(not s["conflict"] for s in suggestions.values()),
+            "pending_suggestions": sum(1 for s in suggestions.values() if not s["conflict"]),
             "borders": borders.GROUPED,
             "border_other": borders.OTHER,
             "image_choices": ops.residence_image_choices(case),
@@ -99,7 +113,10 @@ def save(request, case_id):
     m = request.membership
     case = _case(m, case_id)
     submitted = {k: request.POST[k] for k in form001.FIELD_KEYS if k in request.POST}
+    # مقدار پیشنهادی که صاحب کار دست نزده، تأییدنشده است و ذخیره نمی‌شود (cto-answers-9)
+    suggested = {k[len("suggested__"):]: v for k, v in request.POST.items() if k.startswith("suggested__")}
     try:
+        submitted, skipped = ops.filter_unconfirmed(m, case, submitted, suggested)
         _, errors = ops.save_draft(m, case, submitted)
     except (ValidationError, PermissionDenied) as exc:
         _message_error(request, exc)
@@ -108,6 +125,12 @@ def save(request, case_id):
             messages.warning(request, "پیش‌نویس ذخیره شد، ولی چند فیلد نیاز به اصلاح دارد.")
         else:
             messages.success(request, "پیش‌نویس فرم ذخیره شد.")
+        if skipped:
+            messages.warning(
+                request,
+                f"{to_persian(len(skipped))} مقدار پیشنهادی هنوز تأیید نشده و ذخیره نشد؛ "
+                "با «تأیید» کنار هر فیلد یا «تأیید همه پیشنهادها» ذخیره می‌شود، یا مقدار را اصلاح کنید.",
+            )
     return _back(case, "form001")
 
 
@@ -125,6 +148,20 @@ def accept(request, case_id):
         _message_error(request, exc)
     else:
         messages.success(request, "پیشنهاد اعمال شد. مقادیری که علامت «نیازمند تأیید» دارند باید جداگانه تأیید شوند.")
+    return _back(case, "form001")
+
+
+@require_POST
+@member_required
+def dismiss(request, case_id):
+    m = request.membership
+    case = _case(m, case_id)
+    try:
+        ops.dismiss_suggestion(m, case, request.POST.get("key", ""))
+    except (ValidationError, PermissionDenied) as exc:
+        _message_error(request, exc)
+    else:
+        messages.success(request, "پیشنهاد رد شد؛ فیلد خالی می‌ماند.")
     return _back(case, "form001")
 
 
