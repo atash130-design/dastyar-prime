@@ -1,0 +1,113 @@
+"""
+هسته مشترک: دفاتر (مستأجرها)، عضویت و نقش‌ها، تم شخصی و سابقه اقدامات.
+
+هیچ نام شخصی در این ماژول تعریف نمی‌شود؛ نقش‌ها فقط با عنوان هستند.
+"""
+
+import uuid
+
+from django.conf import settings
+from django.core.validators import RegexValidator
+from django.db import models
+
+
+class Office(models.Model):
+    """هر دفتر یک مستأجر مستقل است."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    title = models.CharField("عنوان دفتر", max_length=200)
+    is_active = models.BooleanField("فعال", default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "دفتر"
+        verbose_name_plural = "دفاتر"
+
+    def __str__(self):
+        return self.title
+
+
+class Role(models.TextChoices):
+    """سه نقش مصوب. نقش «مدیر کل سامانه» هنوز پیشنهادی است و ساخته نشده."""
+
+    OFFICE_RESPONSIBLE = "office_responsible", "مسئول دفتر"
+    MANAGER = "manager", "مدیر"
+    COLLEAGUE = "colleague", "همکار"
+
+
+class Membership(models.Model):
+    """عضویت یک حساب در یک دفتر با یک نقش."""
+
+    office = models.ForeignKey(Office, on_delete=models.PROTECT, related_name="memberships")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="memberships")
+    role = models.CharField("نقش", max_length=32, choices=Role.choices)
+    is_active = models.BooleanField("فعال", default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "عضویت"
+        verbose_name_plural = "عضویت‌ها"
+        # عضویت کاربر در چند دفتر هنوز باز است؛ در هر دفتر فقط یک عضویت.
+        constraints = [
+            models.UniqueConstraint(fields=["office", "user"], name="uniq_membership_office_user"),
+        ]
+
+    def __str__(self):
+        return f"{self.get_role_display()} — {self.office}"
+
+    @property
+    def has_full_office_access(self):
+        return self.role in (Role.OFFICE_RESPONSIBLE, Role.MANAGER)
+
+
+hex_color = RegexValidator(r"^#[0-9A-Fa-f]{6}$", "رنگ باید کد HEX شش‌رقمی باشد، مثل #E8795B.")
+
+DEFAULT_THEME = {
+    "primary": "#E8795B",  # مرجانی
+    "background": "#F7EFE6",  # استخوانی
+    "text": "#2F3532",  # ذغالی
+}
+
+
+class UserTheme(models.Model):
+    """تم شخصی هر کاربر؛ روی ظاهر سایر کاربران و چاپ فرم رسمی اثر ندارد."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="theme")
+    primary = models.CharField(max_length=7, default=DEFAULT_THEME["primary"], validators=[hex_color])
+    background = models.CharField(max_length=7, default=DEFAULT_THEME["background"], validators=[hex_color])
+    text = models.CharField(max_length=7, default=DEFAULT_THEME["text"], validators=[hex_color])
+
+    class Meta:
+        verbose_name = "تم شخصی"
+        verbose_name_plural = "تم‌های شخصی"
+
+    def reset(self):
+        self.primary = DEFAULT_THEME["primary"]
+        self.background = DEFAULT_THEME["background"]
+        self.text = DEFAULT_THEME["text"]
+
+
+class ActionLog(models.Model):
+    """سابقه اقدامات: حساب، نقش، زمان و اقدام. فقط افزودنی است."""
+
+    office = models.ForeignKey(Office, on_delete=models.PROTECT, related_name="action_logs")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True)
+    role = models.CharField(max_length=32, choices=Role.choices, blank=True)
+    action = models.CharField("اقدام", max_length=64)
+    target_type = models.CharField(max_length=64, blank=True)
+    target_id = models.CharField(max_length=64, blank=True)
+    details = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        verbose_name = "سابقه اقدام"
+        verbose_name_plural = "سابقه اقدامات"
+        ordering = ["-created_at"]
+
+    def save(self, *args, **kwargs):
+        if self.pk is not None:
+            raise ValueError("سابقه اقدامات قابل ویرایش نیست.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("سابقه اقدامات قابل حذف نیست.")
