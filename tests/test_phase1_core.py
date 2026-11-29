@@ -124,6 +124,9 @@ class A03DuplicatePreventionTests(TestCase):
 
 
 class A03ConcurrentDuplicateTests(TransactionTestCase):
+    # بعد از هر آزمون جنگو جدول‌ها را خالی می‌کند، از جمله ردیف خدمت‌هایی که مهاجرت ساخته؛ این داده را برمی‌گرداند
+    serialized_rollback = True
+
     def test_concurrent_double_click_creates_one_case(self):
         o = f.office()
         r = f.responsible(o)

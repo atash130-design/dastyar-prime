@@ -25,6 +25,9 @@ PASSWORD = "x-Test-Pass-123"
 
 
 class ZoomPanInTheRealBrowserTests(StaticLiveServerTestCase):
+    # بعد از هر آزمون جنگو جدول‌ها را خالی می‌کند، از جمله ردیف خدمت‌هایی که مهاجرت ساخته؛ این داده را برمی‌گرداند
+    serialized_rollback = True
+
     @classmethod
     def setUpClass(cls):
         cls._media = tempfile.mkdtemp(prefix="dastyar-zoom-")
