@@ -14,4 +14,5 @@ urlpatterns = [
     path("", include("dastyar.passport_renewal.urls")),
     path("", include("dastyar.finance.urls")),
     path("", include("dastyar.fulfilment.urls")),
+    path("", include("dastyar.backup.urls")),
 ]

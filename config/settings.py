@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     "dastyar.officialforms",
     "dastyar.finance",
     "dastyar.fulfilment",
+    "dastyar.backup",
     # ماژول‌های خدمات (فاز اول: فقط تمدید گذرنامه بزرگسال)
     "dastyar.passport_renewal",
     # رابط کاربری
@@ -135,6 +136,9 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
 MIKHAK_URL = "https://mikhak.mfa.gov.ir/form/landing.xhtml"
 
 # مخزن خصوصی فایل‌ها (خارج از مسیر عمومی وب)
+# پشتیبان‌ها (پایگاه داده و مدارک) خارج از مخزن خصوصی مدارک و بیرون از پوشه وب نگه داشته می‌شوند.
+BACKUP_ROOT = Path(env("DASTYAR_BACKUP_ROOT", str(BASE_DIR / "backups")))
+BACKUP_KEEP_DAILY = int(env("DASTYAR_BACKUP_KEEP_DAILY", "14"))
 PRIVATE_MEDIA_ROOT = Path(env("DASTYAR_PRIVATE_MEDIA_ROOT", str(BASE_DIR / "private_media")))
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

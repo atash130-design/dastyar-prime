@@ -13,7 +13,7 @@ from dastyar.core.access import ASSIGNED_ONLY, FULL, Permission, log_action, req
 from dastyar.services.models import is_service_available
 
 from .models import Case, CaseAssignment, CaseCounter, StatusApproval
-from .signals import case_opened
+from .signals import case_closed, case_opened
 
 
 class DuplicateCaseOutOfScope(Exception):
@@ -167,6 +167,9 @@ def approve_status_change(membership, case, to_status):
         case.is_open = to_status != workflow.closed
         case.save(update_fields=["status", "is_open"])
         log_action(membership, "case.status_changed", case, from_status=previous, to_status=to_status)
+        if to_status == workflow.closed:
+            # شکست بایگانی هرگز شرط بسته‌شدن را تغییر نمی‌دهد (بند ۹۳)؛ پس بعد از ثبت نهایی و با خطای جداگانه
+            transaction.on_commit(lambda: case_closed.send(sender=Case, case=case, membership=membership))
     return case
 
 

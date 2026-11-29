@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="heading"><div><h1>راهنما و پشتیبان</h1><p class="muted">قدم‌به‌قدم استفاده از هر بخش.</p></div></div>
+{% if can_view_finance %}<p><a class="button" href="{% url 'backup_page' %}">پشتیبان‌گیری و بایگانی</a></p>{% endif %}
 <div class="grid">
   <section class="panel">
     <h2>تشکیل پرونده</h2>

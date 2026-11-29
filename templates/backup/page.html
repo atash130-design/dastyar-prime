@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% load dastyar %}
+{% block content %}
+<section class="panel">
+  <h2>پشتیبان دفتر من</h2>
+  <p class="muted">یک فایل ZIP از همه اطلاعات و مدارک <strong>همین دفتر</strong> (پرونده‌ها، مشتری‌ها، مدارک و نسخه‌ها، فرم‌ها، هزینه و تسویه، ارسال و سابقه). اطلاعات دفتر دیگر هرگز در آن نیست. فایل را جای امن نگه دارید.</p>
+  <form method="post" action="{% url 'backup_office_export' %}">{% csrf_token %}<button class="primary" type="submit">دانلود پشتیبان کامل دفتر</button></form>
+</section>
+<section class="panel table-wrap">
+  <h2>وضعیت پشتیبان‌های سامانه</h2>
+  <p class="muted">پشتیبان روزانه پایگاه داده و پشتیبان کامل سامانه را مدیر سامانه از خط فرمان می‌گیرد و نسخه جداگانه نگه می‌دارد. هر تلاش (موفق یا ناموفق) اینجا دیده می‌شود.</p>
+  <table>
+    <thead><tr><th>زمان</th><th>نوع</th><th>نتیجه</th><th>حجم</th><th>راستی‌آزمایی</th><th>بازیابی آزمایشی</th></tr></thead>
+    <tbody>
+    {% for r in records %}
+      <tr><td>{{ r.created_at|both_dates }} <span class="ltr">{{ r.created_at|clock }}</span></td><td>{{ r.get_kind_display }}</td>
+        <td>{% if r.ok %}<span class="tag ok">موفق</span>{% else %}<span class="tag bad">ناموفق</span> {{ r.error }}{% endif %}</td>
+        <td>{{ r.size|filesizeformat }}</td>
+        <td>{% if r.verified_at %}<span class="tag ok">سالم</span>{% else %}—{% endif %}</td>
+        <td>{% if r.restore_checked_at %}<span class="tag ok">{{ r.restore_checked_at|shamsi }}</span>{% else %}<span class="tag warn">انجام نشده</span>{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="6"><div class="empty">هنوز پشتیبانی ثبت نشده است. این یک هشدار است: پشتیبان روزانه باید برنامه‌ریزی شود.</div></td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+<section class="panel table-wrap">
+  <h2>بایگانی پرونده‌های بسته‌شده</h2>
+  <p class="muted">نسخه بایگانی در خود اپ می‌ماند. ذخیره در گوگل درایو هنوز وصل نیست. شکست بایگانی پرونده را باز نمی‌کند.</p>
+  <table>
+    <thead><tr><th>پرونده</th><th>وضعیت</th><th>گوگل درایو</th></tr></thead>
+    <tbody>
+    {% for a in archives %}
+      <tr><td><a href="{% url 'case_detail' a.case.pk %}#fulfilment"><bdi>{{ a.case.number|fa }}</bdi></a></td>
+        <td>{% if a.status == "built" %}<span class="tag ok">ساخته شد</span> {{ a.file_count|fa }} فایل{% else %}<span class="tag bad">ناموفق</span> {{ a.error }}{% endif %}</td>
+        <td><span class="tag grey">وصل نیست</span></td></tr>
+    {% empty %}<tr><td colspan="3"><div class="empty">پرونده بسته‌شده‌ای نیست.</div></td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

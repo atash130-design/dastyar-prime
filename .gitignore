@@ -4,3 +4,4 @@ __pycache__/
 staticfiles/
 private_media/
 .venv/
+/backups/

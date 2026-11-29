@@ -52,6 +52,14 @@
   <p class="actions"><a class="button" href="{% url 'print_page' case.pk 'shipping' %}">برگه ارسال (چاپ)</a>
     <a class="button" href="{% url 'print_page' case.pk 'label' %}">لیبل UPS (چاپ)</a></p>
 
+  {% if not case.is_open %}
+  <h3>بایگانی پرونده</h3>
+  {% if ful.archive and ful.archive.status == "built" %}<p><span class="tag ok">بایگانی ساخته شد</span> {{ ful.archive.file_count|fa }} فایل —
+    <a href="{% url 'archive_file' case.pk %}">دانلود بسته بایگانی</a> — گوگل درایو: وصل نیست</p>
+  {% else %}<p><span class="tag bad">بایگانی ناموفق یا انجام‌نشده</span> {{ ful.archive.error }}</p>{% endif %}
+  <form method="post" action="{% url 'archive_retry' case.pk %}" class="actions">{% csrf_token %}<button class="small" type="submit">تلاش دوباره بایگانی</button></form>
+  {% endif %}
+
   <h3>نامه رفع نقص</h3>
   {% for l in ful.letters %}
   <p>{{ l.get_kind_display }} — {{ l.received_on|both_dates }}: {{ l.note }}{% if l.file %} — <a href="{% url 'fulfilment_letter_file' case.pk l.pk %}" target="_blank" rel="noopener">نامه</a>{% endif %}</p>

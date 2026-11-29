@@ -42,6 +42,7 @@ def panel_context(membership, case):
         "kinds": ShipmentKind, "speeds": Speed, "letter_kinds": LetterKind,
         "assignees": list(Membership.objects.filter(office=membership.office, is_active=True).order_by("role", "pk")),
         "today": timezone.localdate().isoformat(),
+        "archive": __import__("dastyar.backup.models", fromlist=["x"]).ArchiveRecord.objects.filter(case=case).first(),
         "initial_done": any(s.kind == ShipmentKind.INITIAL and s.voided_at is None for s in Shipment.objects.filter(case=case)),
     }
 
