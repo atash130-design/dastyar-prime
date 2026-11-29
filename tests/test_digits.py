@@ -31,8 +31,9 @@ FILE_NAME_END = re.compile(r"\.(jpe?g|png|pdf|webp|heic)\s*$", re.I)
 HEX_CODE = re.compile(r"#[0-9A-Fa-f]{6}")
 # «J-1» نام رده ویزاست و روی خود فرم رسمی لاتین چاپ شده؛ استثنا (در open-items برای تأیید ثبت شده)
 OFFICIAL_LATIN_NAMES = re.compile(r"\bJ-1\b")
-# کد پستی کانادا بخشی از نشانی است و لاتین می‌ماند (دستور صاحب کار)
+# شماره‌های تماسی لاتین‌اند (قانون نهایی دور ششم): کد پستی کانادا و تلفن
 POSTAL_CODE = re.compile(r"\b[A-Z]\d[A-Z] ?\d[A-Z]\d\b")
+PHONE_NUMBER = re.compile(r"\b\d{3}[-. ]?\d{3}[-. ]?\d{4}\b")
 
 
 def to_fa(text):
@@ -83,7 +84,7 @@ def latin_digit_violations(p):
     for node in p.text:
         if FILE_NAME_END.search(node):
             continue  # نام فایل: شناسه است
-        cleaned = POSTAL_CODE.sub("", OFFICIAL_LATIN_NAMES.sub("", HEX_CODE.sub("", node)))
+        cleaned = PHONE_NUMBER.sub("", POSTAL_CODE.sub("", OFFICIAL_LATIN_NAMES.sub("", HEX_CODE.sub("", node))))
         if LATIN_DIGIT.search(cleaned):
             bad.append(node)
     return bad
@@ -207,11 +208,12 @@ class StorageIsLatinTests(Base):
 
 
 class AddressNumbersStayLatinTests(Base):
-    """دستور صاحب کار: اعداد مربوط به نشانی لاتین‌اند (خیابان، واحد، شهر، استان، کد پستی)."""
+    """قانون نهایی (دور ششم): شماره‌های تماسی لاتین‌اند: نشانی (خیابان، واحد، شهر، استان، کد پستی) و تلفن."""
 
     def typed(self):
         return complete_answers(
             address="۱۰۰ Example Street", unit="۱۲B", city="Toronto ۲", province="ON", postal="m۵v ۱a۱",
+            phone=to_fa("416-555-0100"), home_phone=to_arabic("4165550101"),
         )
 
     def test_persian_digits_typed_in_address_are_stored_latin(self):
@@ -219,8 +221,8 @@ class AddressNumbersStayLatinTests(Base):
         self.assertEqual(errors, {})
         stored = Form001Draft.objects.filter(pk=draft.pk).values().get()
         self.assertEqual(
-            (stored["address"], stored["unit"], stored["city"], stored["postal"]),
-            ("100 Example Street", "12B", "Toronto 2", "M5V 1A1"),
+            (stored["address"], stored["unit"], stored["city"], stored["postal"], stored["phone"], stored["home_phone"]),
+            ("100 Example Street", "12B", "Toronto 2", "M5V 1A1", "416-555-0100", "4165550101"),
         )
 
     def test_address_numbers_shown_latin_in_the_app(self):
@@ -228,11 +230,14 @@ class AddressNumbersStayLatinTests(Base):
         self.client.force_login(self.resp.user)
         r = self.client.get(reverse("case_detail", args=[self.case.pk]) + "?tab=profile")
         inputs = page(r).inputs
-        for name, value in (("address", "100 Example Street"), ("unit", "12B"), ("postal", "M5V 1A1")):
+        for name, value in (
+            ("address", "100 Example Street"), ("unit", "12B"), ("postal", "M5V 1A1"),
+            ("phone", "416-555-0100"), ("home_phone", "4165550101"),
+        ):
             self.assertEqual(inputs[name][-1], value, name)
-        # شماره‌های غیرنشانی (کد ملی، تاریخ، تلفن) همچنان فارسی‌اند
+        # عددهای خواندنی و چک‌کردنی (کد ملی، تاریخ‌ها) فارسی می‌مانند؛ تلفن لاتین است
         self.assertEqual(inputs["birth_date"][-1], "۱۳۶۵/۰۴/۲۱")
-        self.assertEqual(inputs["phone"][-1], "۴۱۶-۵۵۵-۰۱۰۰")
+        self.assertEqual(inputs["phone"][-1], "416-555-0100")
 
     def test_address_numbers_printed_latin_on_the_form(self):
         ops.save_draft(self.resp, self.case, self.typed())
@@ -245,6 +250,8 @@ class AddressNumbersStayLatinTests(Base):
         self.assertIn("100 Example Street", text)
         self.assertIn("12B", text)
         self.assertIn("M5V 1A1", text)
+        self.assertIn("416-555-0100", text)
+        self.assertNotIn("۴۱۶", text)
         self.assertNotIn("۱۰۰ Example", text)
         self.assertNotIn("M۵V", text)
         self.assertIn("۱۳۶۵/۰۴/۲۱", text)  # تاریخ تولد هنوز فارسی چاپ می‌شود
@@ -268,10 +275,10 @@ class DisplayIsPersianTests(Base):
         inputs = page(self.profile()).inputs
         self.assertEqual(inputs["national_id"][-1], to_fa(self.nid))
         self.assertEqual(inputs["birth_date"][-1], "۱۳۶۵/۰۴/۲۱")
-        self.assertEqual(inputs["phone"][-1], "۴۱۶-۵۵۵-۰۱۰۰")
+        self.assertEqual(inputs["phone"][-1], "416-555-0100")  # تلفن: شماره تماسی، لاتین
         self.assertEqual(inputs["postal"][-1], "M5V 1A1")  # کد پستی بخشی از نشانی است: لاتین
         self.assertEqual(inputs["form_date"][-1], "۱۴۰۵/۰۹/۰۸")
-        # نشانی انگلیسی، واحد، کد پستی و ایمیل لاتین می‌مانند
+        # نشانی انگلیسی، واحد، کد پستی، تلفن و ایمیل لاتین می‌مانند
         self.assertEqual(inputs["address"][-1], "100 Example Street")
         self.assertEqual(inputs["unit"][-1], "12B")
         self.assertEqual(inputs["email"][-1], "test@example.com")
@@ -280,7 +287,7 @@ class DisplayIsPersianTests(Base):
         r = self.profile()
         p = page(r)
         # فرم مشخصات مشتری اول می‌آید، پرسشنامه ۰۰۱ بعد از آن
-        self.assertEqual(p.inputs["phone_mobile"][0], "۴۱۶-۵۵۵-۰۱۰۰")
+        self.assertEqual(p.inputs["phone_mobile"][0], "416-555-0100")  # تلفن لاتین
         self.assertEqual(p.inputs["national_id"][0], to_fa(self.nid))
         self.assertEqual(p.inputs["national_id"][-1], "")  # پرسشنامه هنوز پر نشده؛ فقط پیشنهاد دارد
         self.assertContains(r, to_fa(self.nid))  # پیشنهاد کد ملی از مشخصات مشتری
@@ -297,8 +304,8 @@ class DisplayIsPersianTests(Base):
         r = self.client.get(reverse("case_list"))
         self.assertContains(r, digits.to_persian(self.case.number))
         self.assertNotContains(r, self.case.number)
-        self.assertContains(r, "۴۱۶-۵۵۵-۰۱۰۰")
-        self.assertNotContains(r, "416-555-0100")
+        self.assertContains(r, "416-555-0100")  # تلفن لاتین (کپی و شماره‌گیری)
+        self.assertNotContains(r, "۴۱۶-۵۵۵-۰۱۰۰")
 
     def test_no_latin_digits_anywhere_in_visible_text(self):
         """همه صفحه‌های اپ: هیچ رقم لاتینی در متن دیدنی نیست (به‌جز نام فایل، کد رنگ و نشانی/ایمیل انگلیسی)."""
@@ -368,13 +375,13 @@ class PrintedFormUsesPersianDigitsTests(Base):
         self.assertIn("۱۳۶۵/۰۴/۲۱", text)  # تاریخ تولد
         self.assertIn("۱۴۰۰/۰۱/۱۵", text)  # تاریخ خروج
         self.assertIn("۱۴۰۵/۰۹/۰۸", text)  # تاریخ فرم
-        self.assertIn("۴۱۶-۵۵۵-۰۱۰۰", text)  # تلفن
+        self.assertIn("416-555-0100", text)  # تلفن: لاتین
         self.assertIn("M5V 1A1", text)  # کد پستی: نشانی است، لاتین
         self.assertIn("۱۲۳۴", text)  # شماره شناسنامه
 
     def test_no_latin_digits_from_numeric_fields_on_the_printed_layer(self):
         text = self.overlay_text(self.stored_values(address="Example Street", unit=""))
-        for latin in ("1365", "1400/", "1405", "416-555", "1234"):
+        for latin in ("1365", "1400/", "1405", "1234"):
             self.assertNotIn(latin, text)
 
     def test_latin_exceptions_stay_latin(self):
@@ -417,4 +424,5 @@ class ScannerGuardTests(TestCase):
         self.assertEqual(self.scan("<script>var a = 1;</script><style>.a{top:1px}</style><p>ok</p>"), [])
         self.assertEqual(self.scan("<p>پرونده ۱۲۳</p>"), [])
         self.assertEqual(self.scan("<td>M5V 1A1</td>"), [])  # کد پستی کانادا (نشانی)
+        self.assertEqual(self.scan("<td>416-555-0100</td>"), [])  # تلفن لاتین
         self.assertEqual(self.scan("<td>12345</td>"), ["12345"])  # عدد دیگر همچنان تخلف است

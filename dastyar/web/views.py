@@ -332,7 +332,8 @@ def case_detail(request, case_id):
         # ذخیره لاتین، نمایش فارسی: ارقام در فیلدهای فرم مشخصات فارسی نشان داده می‌شوند.
         ctx["customer_form"] = CustomerForm(
             initial={
-                f: (to_persian(getattr(c, f)) if f in ("national_id", "phone_mobile", "phone_home") else getattr(c, f))
+                # کد ملی فارسی؛ تلفن لاتین (شماره تماسی)
+                f: (to_persian(getattr(c, f)) if f == "national_id" else getattr(c, f))
                 for f in customers.EDITABLE_FIELDS
             }
         )

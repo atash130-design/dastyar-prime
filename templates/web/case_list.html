@@ -33,7 +33,7 @@
         <td class="ltr"><bdi>{{ c.display_name|fa }}</bdi></td>
         <td>{{ c.service.title }}</td>
         <td>{{ c.created_at|both_dates }}</td>
-        <td class="ltr">{{ c.customer.phone_mobile|default:c.customer.phone_home|fa }}</td>
+        <td class="ltr">{{ c.customer.phone_mobile|default:c.customer.phone_home }}</td>
         <td><span class="tag {% if not c.is_open %}grey{% endif %}">{{ c.status_title }}</span></td>
       </tr>
     {% empty %}

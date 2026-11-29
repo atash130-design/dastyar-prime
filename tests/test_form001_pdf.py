@@ -178,20 +178,74 @@ class A12OfficialOutputTests(PdfBase):
 
     def test_signature_area_stays_empty(self):
         im = gray(self.values(form_date=""))
-        for region in ((174.4, 25.0, 284.0, 45.0), (296.0, 44.0, 382.0, 60.0)):  # خط امضا و نام مقابل «اینجانب»
-            self.assertEqual(ink(im, *region), ink(self.blank, *region))
+        region = (174.4, 25.0, 284.0, 45.0)  # فقط خط امضا
+        self.assertEqual(ink(im, *region), ink(self.blank, *region))
+
+    def test_name_printed_in_front_of_ejanab_at_the_bottom(self):
+        box = fp.DECLARATION_NAME
+        region = (box["left"], box["baseline"] - 3, box["right"], box["baseline"] + 9)
+        im = gray(self.values())
+        self.assertGreater(ink(im, *region), ink(self.blank, *region) + 40)
+        # بدون هیچ نامی چیزی چاپ نمی‌شود
+        empty = gray({})
+        self.assertEqual(ink(empty, *region), ink(self.blank, *region))
+        # نام لاتین وقتی نام فارسی نیست
+        latin = gray(self.values(first_name="", last_name=""))
+        self.assertGreater(ink(latin, *region), ink(self.blank, *region) + 40)
+
+    def test_persian_names_sit_on_the_line_of_their_label(self):
+        im = gray(self.values())
+        for key, box in fp.FA_ROWS.items():
+            on_label = (box["left"], box["baseline"] - 2, box["right"], box["baseline"] + 10)
+            below = (box["left"], box["baseline"] - 16, box["right"], box["baseline"] - 8)
+            self.assertGreater(ink(im, *on_label), ink(self.blank, *on_label) + 40, key)
+            self.assertEqual(ink(im, *below), ink(self.blank, *below), key)
 
     def test_birth_date_replaces_grey_hint(self):
         im = gray(self.values())
         region = (38.0, 459.0, 106.0, 474.0)
         self.assertGreater(ink(im, *region), ink(self.blank, *region) + 40)
 
-    def test_long_latin_name_is_not_silently_cut(self):
-        long_name = "A" * 21
-        with self.assertRaises(ValidationError):
-            fp.build_pdf(self.values(first_en=long_name))
-        _, errors = self.fill(first_en=long_name)
+    def test_latin_name_up_to_20_letters_unchanged(self):
+        centers, size = fp.latin_layout("A" * 20, "x")
+        self.assertEqual(size, 12.0)
+        self.assertAlmostEqual(centers[0], fp.BOX_LEFT0 + fp.BOX_W / 2)
+        self.assertAlmostEqual(centers[19], fp.BOX_LEFT0 + 19 * fp.BOX_PITCH + fp.BOX_W / 2)
+
+    def test_long_latin_name_is_written_closer_together_to_fit(self):
+        name = "ABCDEFGHIJKLMNOPQRSTUVWXYZABCD"  # ۳۰ حرف
+        centers, size = fp.latin_layout(name, "x")
+        gaps = [b - a for a, b in zip(centers, centers[1:])]
+        self.assertLess(max(gaps), fp.BOX_PITCH)  # نزدیک‌تر از ۲۰ حرفی
+        self.assertAlmostEqual(centers[0], fp.FIRST_CENTER)
+        self.assertAlmostEqual(centers[-1], fp.LAST_CENTER)  # از ردیف بیرون نمی‌زند
+        im = gray(self.values(first_en=name))
+        y0, y1 = fp.LATIN_ROWS["first_en"]
+        first = fp.BOX_LEFT0
+        last = fp.BOX_LEFT0 + 19 * fp.BOX_PITCH
+        for left in (first, last):  # هم اولین و هم آخرین خانه جوهر دارند
+            region = (left + 1, y0 + 2, left + fp.BOX_W - 1, y1 - 2)
+            self.assertGreater(ink(im, *region), ink(self.blank, *region) + 10, left)
+        for region in ((52.0, y0 + 2, 66.0, y1 - 2), (384.0, y0 + 2, 400.0, y1 - 2)):  # بیرون ردیف
+            self.assertEqual(ink(im, *region), ink(self.blank, *region))
+
+    def test_widest_letters_do_not_overlap_when_compressed(self):
+        from reportlab.pdfbase.pdfmetrics import stringWidth
+
+        centers, size = fp.latin_layout("W" * 40, "x")
+        pitch = centers[1] - centers[0]
+        self.assertLessEqual(stringWidth("W", "Helvetica-Bold", size), pitch)
+        self.assertGreaterEqual(size, 6.0)
+
+    def test_long_latin_names_accepted_by_the_form_until_the_readable_limit(self):
+        _, errors = self.fill(first_en="A" * 30)
+        self.assertNotIn("first_en", errors)
+        self.assertTrue(self.st()["ready"])
+        fp.build_pdf(self.values(first_en="B" * 45, last_en="C" * 45, father_en="D" * 45))
+        _, errors = self.fill(first_en="A" * 46)
         self.assertIn("first_en", errors)
+        with self.assertRaises(ValidationError):
+            fp.build_pdf(self.values(first_en="A" * 46))
         self.assertFalse(self.st()["ready"])
 
     def test_overlong_text_raises_clear_error(self):

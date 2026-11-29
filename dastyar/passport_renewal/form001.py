@@ -47,8 +47,8 @@ FIELDS = (
     FieldSpec("city", "City", "contact", ltr=True),
     FieldSpec("province", "State / Province", "contact", ltr=True),
     FieldSpec("postal", "Zip / Postal code", "contact", ltr=True),
-    FieldSpec("phone", "Cell Phone", "contact", ltr=True, numeric=True),
-    FieldSpec("home_phone", "Home Phone", "contact", required=False, ltr=True, numeric=True),
+    FieldSpec("phone", "Cell Phone", "contact", ltr=True),
+    FieldSpec("home_phone", "Home Phone", "contact", required=False, ltr=True),
     FieldSpec("email", "Email", "contact", ltr=True),
     FieldSpec("residence_type", "نوع اقامت", "residence", choices=ResidenceType.choices),
     FieldSpec("residence_other", "توضیح اقامت (غیره)", "residence"),
@@ -69,6 +69,8 @@ FIELD_KEYS = tuple(f.key for f in FIELDS)
 SHAMSI_FIELDS = ("birth_date", "last_exit_date", "form_date")
 LATIN_NAME_FIELDS = ("first_en", "last_en", "father_en")
 LATIN_BOX_COUNT = 20  # تعداد خانه‌های هر ردیف نام لاتین در قالب ۲۰۲۲
+# نام بلندتر از ۲۰ حرف با فاصله کمتر بین حرف‌ها نوشته می‌شود (دستور صاحب کار)؛ سقف فنی خوانایی:
+LATIN_MAX_LETTERS = 45
 
 
 def visible_fields(data):
@@ -104,9 +106,10 @@ def parse_shamsi(value):
 
 
 NUMERIC_FIELDS = tuple(f.key for f in FIELDS if f.numeric)
-# اعداد مربوط به نشانی (خیابان، واحد، شهر، استان، کد پستی) همیشه لاتین‌اند، هم در اپ هم روی فرم چاپی
-# (دستور صاحب کار، بعد از جواب CTO دور پنجم). ورودی فارسی هنگام ذخیره به لاتین تبدیل می‌شود.
-LATIN_DIGIT_FIELDS = ("address", "unit", "city", "province", "postal")
+# شماره‌های تماسی (نشانی + تلفن) همیشه لاتین‌اند، هم در اپ هم روی فرم چاپی (قانون نهایی، دور ششم):
+# کپی و شماره‌گیری می‌شوند و فرمت پست کانادا لاتین است. ورودی فارسی هنگام ذخیره به لاتین تبدیل می‌شود.
+# عددهای خواندنی و چک‌کردنی (کد ملی، تاریخ‌ها، شماره شناسنامه) فارسی نمایش داده می‌شوند.
+LATIN_DIGIT_FIELDS = ("address", "unit", "city", "province", "postal", "phone", "home_phone")
 
 
 def display_value(key, value):
@@ -186,9 +189,8 @@ def validate(data):
     for key in LATIN_NAME_FIELDS:
         if value(key) and not _LATIN_NAME.match(value(key)):
             errors[key] = "فقط حروف انگلیسی (مطابق گذرنامه) وارد کنید."
-        elif len(value(key)) > LATIN_BOX_COUNT:
-            # رفتار نام‌های بلندتر از خانه‌های قالب رسمی هنوز تعیین نشده است (open-items)؛ حدس زده نمی‌شود.
-            errors[key] = f"بیش از {to_persian(LATIN_BOX_COUNT)} حرف است و در خانه‌های قالب رسمی جا نمی‌شود."
+        elif len(value(key)) > LATIN_MAX_LETTERS:
+            errors[key] = f"بیش از {to_persian(LATIN_MAX_LETTERS)} حرف است و حتی با فشرده‌نویسی در خانه‌های فرم خوانا نمی‌ماند."
 
     if value("address") and _PO_BOX.search(value("address")):
         errors["address"] = "نشانی صندوق پستی پذیرفته نیست؛ نشانی محل سکونت را وارد کنید."

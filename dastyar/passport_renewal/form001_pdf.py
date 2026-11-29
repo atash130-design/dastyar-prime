@@ -18,7 +18,7 @@ from django.core.exceptions import ValidationError
 from dastyar.officialforms import pdf as pdfkit
 
 from . import borders
-from .form001 import display_value
+from .form001 import LATIN_MAX_LETTERS, display_value
 from .models import Education, Gender, Military, ResidenceType, YesNo
 
 TEMPLATE_PATH = Path(__file__).resolve().parent / "templates_pdf" / "form001-2022.pdf"
@@ -40,10 +40,11 @@ NID_SEG_W = 16.7
 NID_BASELINE = 661.0
 
 # ---------- سلول‌های فارسی نام (لبه راست = سمت چپ برچسب) ----------
+# مقدار دقیقاً جلوی عنوانش، روی همان خط برچسب (دستور صاحب کار)
 FA_ROWS = {
-    "first_name": {"right": 574.0, "left": 390.0, "baseline": 631.5},
-    "last_name": {"right": 536.0, "left": 390.0, "baseline": 600.0},
-    "father": {"right": 559.0, "left": 390.0, "baseline": 568.5},
+    "first_name": {"right": 575.0, "left": 390.0, "baseline": 639.5},
+    "last_name": {"right": 537.5, "left": 390.0, "baseline": 607.5},
+    "father": {"right": 560.0, "left": 390.0, "baseline": 576.0},
 }
 
 # ---------- نشانی و تماس (مقدار بعد از برچسب انگلیسی) ----------
@@ -110,9 +111,38 @@ TICK_BIG = 13.1
 # ---------- قاب تصویر مدرک اقامت و تاریخ فرم ----------
 IMAGE_FRAME = (26.0, 66.0, 412.0, 346.0)  # x0، y0، x1، y1
 FORM_DATE = {"x0": 78.0, "x1": 145.0, "baseline": 31.5}
+# نام و نام خانوادگی روی نقطه‌چین جلوی «اینجانب» (پایین فرم)؛ جای امضا خالی می‌ماند
+DECLARATION_NAME = {"right": 379.0, "left": 302.0, "baseline": 51.5}
 
 
 # ---------- ابزار رسم ----------
+
+FIRST_CENTER = BOX_LEFT0 + BOX_W / 2
+LAST_CENTER = BOX_LEFT0 + (BOX_COUNT - 1) * BOX_PITCH + BOX_W / 2
+LATIN_FONT_SIZE = 12.0
+
+
+def latin_layout(text, field_label):
+    """
+    مرکز هر حرف و اندازه حرف. تا ۲۰ حرف: هر حرف وسط خانه خودش (مثل قبل).
+    بیشتر: همه حرف‌ها بین مرکز اولین و آخرین خانه با فاصله کمتر پخش می‌شوند و در صورت نیاز
+    اندازه حرف کمی کوچک می‌شود تا حروف پهن به هم نخورند. فاصله بین کلمه‌ها یک جایگاه حساب می‌شود.
+    """
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+
+    n = len(text)
+    if n > LATIN_MAX_LETTERS:
+        raise ValidationError(
+            f"«{field_label}» بیش از {LATIN_MAX_LETTERS} حرف است و حتی با فشرده‌نویسی در خانه‌های فرم جا نمی‌شود."
+        )
+    if n <= BOX_COUNT:
+        return [FIRST_CENTER + i * BOX_PITCH for i in range(n)], LATIN_FONT_SIZE
+    pitch = (LAST_CENTER - FIRST_CENTER) / (n - 1)
+    widest = stringWidth("W", pdfkit.LATIN_FONT_BOLD, LATIN_FONT_SIZE)
+    size = LATIN_FONT_SIZE
+    if widest > pitch * 0.92:
+        size = max(6.0, LATIN_FONT_SIZE * pitch * 0.92 / widest)
+    return [FIRST_CENTER + i * pitch for i in range(n)], size
 
 
 def _font_for(text, bold=False):
@@ -242,18 +272,14 @@ def build_overlay(values, residence_image=None, residence_crop="full"):
         for ch, left in zip(digits, positions):
             c.drawCentredString(left + NID_SEG_W / 2, NID_BASELINE, ch)
 
-    # نام‌های لاتین: حرف‌به‌حرف، حروف بزرگ
-    labels = {"first_en": "نام انگلیسی", "last_en": "نام خانوادگی انگلیسی", "father_en": "نام پدر انگلیسی"}
+    # نام‌های لاتین: حرف‌به‌حرف، حروف بزرگ. بیش از ۲۰ حرف: حروف نزدیک‌تر نوشته می‌شوند تا جا شود.
     for key, (y0, y1) in LATIN_ROWS.items():
         text = v(key).upper()
-        if len(text) > BOX_COUNT:
-            raise ValidationError(f"«{labels[key]}» بیش از {BOX_COUNT} حرف است و در خانه‌های قالب رسمی جا نمی‌شود.")
-        c.setFont(pdfkit.LATIN_FONT_BOLD, 12)
-        for i, ch in enumerate(text):
-            if ch == " ":
-                continue
-            cx = BOX_LEFT0 + i * BOX_PITCH + BOX_W / 2
-            c.drawCentredString(cx, (y0 + y1) / 2 - 4.2, ch)
+        centers, size = latin_layout(text, {"first_en": "نام انگلیسی", "last_en": "نام خانوادگی انگلیسی", "father_en": "نام پدر انگلیسی"}[key])
+        c.setFont(pdfkit.LATIN_FONT_BOLD, size)
+        for ch, cx in zip(text, centers):
+            if ch != " ":
+                c.drawCentredString(cx, (y0 + y1) / 2 - size * 0.35, ch)
 
     # نام‌های فارسی
     fa_labels = {"first_name": "نام", "last_name": "نام خانوادگی", "father": "نام پدر"}
@@ -360,7 +386,12 @@ def build_overlay(values, residence_image=None, residence_crop="full"):
     if residence_image:
         _draw_frame_image(c, residence_image, residence_crop)
 
-    # تاریخ فرم؛ امضا و نام مقابل امضا خالی می‌ماند (بند ۷۴)
+    # «اینجانب …»: نام و نام خانوادگی متقاضی؛ فقط محل امضا خالی می‌ماند (دستور صاحب کار، بند ۷۴)
+    if name:
+        box = DECLARATION_NAME
+        _draw_in_cell(c, name, box["left"], box["right"], box["baseline"], 10, "نام متقاضی (اینجانب)")
+
+    # تاریخ فرم
     if v("form_date"):
         box = FORM_DATE
         _draw_in_cell(c, v("form_date"), box["x0"], box["x1"], box["baseline"], 10, "تاریخ فرم", align="center")
