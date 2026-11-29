@@ -9,20 +9,24 @@
 }
 
 :root {
-  --primary: #E8795B;   /* مرجانی */
-  --bg: #F7EFE6;        /* استخوانی */
-  --ink: #2F3532;       /* ذغالی */
+  /* تم پیش‌فرض = تم اپ قدیمی: سبز با تناژهای متفاوت و کرمی (docs/palette-change-2026-11-28.md) */
+  --primary: #176a5b;   /* سبز */
+  --bg: #f4f6f5;        /* پس‌زمینه روشن */
+  --ink: #243d42;       /* متن */
+  --line: #e0e8e4;      /* خط */
+  --muted: #6b7e83;     /* متن کم‌رنگ */
+  --amber: #a16915;     /* کهربایی */
   --surface: #ffffff;
-  --muted: color-mix(in srgb, var(--ink) 60%, var(--bg));
-  --line: color-mix(in srgb, var(--ink) 12%, var(--bg));
-  --soft: color-mix(in srgb, var(--primary) 12%, var(--surface));
-  --primary-strong: color-mix(in srgb, var(--primary) 82%, var(--ink));
-  --ok: #2f7d5b;
-  --ok-soft: #e3f3ea;
-  --warn: #9a5f12;
-  --warn-soft: #fbefd8;
-  --bad: #a8432b;
-  --bad-soft: #fbe6e0;
+  --cream: #f8f3e8;     /* کرمی */
+  --soft: color-mix(in srgb, var(--primary) 10%, var(--surface));
+  --primary-strong: color-mix(in srgb, var(--primary) 80%, #000);
+  --green-deep: color-mix(in srgb, var(--primary) 70%, var(--ink));
+  --ok: var(--primary);
+  --ok-soft: color-mix(in srgb, var(--primary) 14%, var(--surface));
+  --warn: var(--amber);
+  --warn-soft: var(--cream);
+  --bad: color-mix(in srgb, var(--amber) 80%, #000);
+  --bad-soft: color-mix(in srgb, var(--amber) 16%, var(--cream));
   --radius: 13px;
   --sidebar: 250px;
 }
@@ -59,7 +63,7 @@ button:focus-visible, .button:focus-visible, a:focus-visible, input:focus-visibl
 label { display: block; font-size: 13px; font-weight: 650; color: var(--muted); margin-bottom: 10px; }
 input, select, textarea {
   display: block; width: 100%; margin-top: 4px; padding: 9px 12px; min-height: 42px;
-  border: 1px solid var(--line); border-radius: 8px; background: #fffdfb; color: var(--ink); font-size: 15px;
+  border: 1px solid var(--line); border-radius: 8px; background: #fcfdfd; color: var(--ink); font-size: 15px;
 }
 input[type=color] { padding: 3px; height: 44px; width: 90px; }
 input[type=file] { padding: 7px; }
@@ -112,16 +116,18 @@ main { margin-right: var(--sidebar); padding: 0 32px 40px; min-height: 100vh; }
 .welcome {
   display: flex; align-items: center; justify-content: space-between; gap: 18px;
   margin: 22px 0 18px; padding: 24px 28px; border-radius: 19px;
-  background: linear-gradient(115deg, var(--ink), color-mix(in srgb, var(--ink) 75%, var(--primary)));
+  background: linear-gradient(115deg, var(--primary), var(--green-deep));
   color: #fff;
 }
 .welcome h1 { color: #fff; }
 .welcome p { margin: 0 0 12px; opacity: .85; }
-.kicker { font-size: 13px; font-weight: 750; color: color-mix(in srgb, var(--primary) 60%, #fff); }
+.kicker { font-size: 13px; font-weight: 750; color: var(--cream); }
+.welcome .primary { background: var(--cream); border-color: var(--cream); color: var(--primary-strong); }
+.welcome .primary:hover { background: #fff; border-color: #fff; }
 .welcome img { width: 120px; height: 120px; border-radius: 26px; opacity: .95; }
 .stat { background: var(--surface); border: 1px solid var(--line); border-top: 3px solid var(--primary); border-radius: var(--radius); padding: 14px 18px; }
-.stat.amber { border-top-color: #e0a54a; }
-.stat.violet { border-top-color: #8d86cf; }
+.stat.amber { border-top-color: var(--amber); }
+.stat.violet { border-top-color: var(--green-deep); }
 .stat b { display: block; font-size: 32px; font-weight: 850; line-height: 1.4; }
 .stat span { font-weight: 700; }
 .stat small { display: block; color: var(--muted); font-size: 12px; border-top: 1px solid var(--line); margin-top: 6px; padding-top: 4px; }
@@ -203,7 +209,9 @@ pre.copy { white-space: pre-wrap; background: var(--bg); border-radius: 8px; pad
   .mikhak-link { margin-top: 6px; }
   main { margin-right: 0; padding: 0 16px 30px; }
   .grid-3, .form-grid, .filters { grid-template-columns: 1fr; }
-  .welcome img { display: none; }
+  .welcome .primary { background: var(--cream); border-color: var(--cream); color: var(--primary-strong); }
+.welcome .primary:hover { background: #fff; border-color: #fff; }
+.welcome img { display: none; }
   .progress li { font-size: 10px; }
   .topbar { height: auto; padding: 10px 0; flex-wrap: wrap; }
 }

@@ -105,12 +105,12 @@ class Migration(migrations.Migration):
                 (
                     "primary",
                     models.CharField(
-                        default="#E8795B",
+                        default="#176A5B",
                         max_length=7,
                         validators=[
                             django.core.validators.RegexValidator(
                                 "^#[0-9A-Fa-f]{6}$",
-                                "رنگ باید کد HEX شش\u200cرقمی باشد، مثل #E8795B.",
+                                "رنگ باید کد HEX شش\u200cرقمی باشد، مثل #176A5B.",
                             )
                         ],
                     ),
@@ -118,12 +118,12 @@ class Migration(migrations.Migration):
                 (
                     "background",
                     models.CharField(
-                        default="#F7EFE6",
+                        default="#F4F6F5",
                         max_length=7,
                         validators=[
                             django.core.validators.RegexValidator(
                                 "^#[0-9A-Fa-f]{6}$",
-                                "رنگ باید کد HEX شش\u200cرقمی باشد، مثل #E8795B.",
+                                "رنگ باید کد HEX شش\u200cرقمی باشد، مثل #176A5B.",
                             )
                         ],
                     ),
@@ -131,12 +131,12 @@ class Migration(migrations.Migration):
                 (
                     "text",
                     models.CharField(
-                        default="#2F3532",
+                        default="#243D42",
                         max_length=7,
                         validators=[
                             django.core.validators.RegexValidator(
                                 "^#[0-9A-Fa-f]{6}$",
-                                "رنگ باید کد HEX شش\u200cرقمی باشد، مثل #E8795B.",
+                                "رنگ باید کد HEX شش\u200cرقمی باشد، مثل #176A5B.",
                             )
                         ],
                     ),

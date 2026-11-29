@@ -1,6 +1,6 @@
 from django import forms
 
-from dastyar.core.models import UserTheme, hex_color
+from dastyar.core.models import EXCLUDED_THEME_COLORS, UserTheme, hex_color
 from dastyar.customers.validators import validate_national_id
 
 
@@ -67,4 +67,6 @@ class ThemeForm(forms.ModelForm):
             if key in data and data[key]:
                 data[key] = data[key].upper()
                 hex_color(data[key])
+                if data[key] in EXCLUDED_THEME_COLORS:
+                    self.add_error(key, "این رنگ در پالت اپ نیست.")
         return data

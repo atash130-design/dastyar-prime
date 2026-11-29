@@ -185,7 +185,7 @@ class A20ThemeTests(TestCase):
         theme.full_clean()
         theme.reset()
         self.assertEqual(theme.primary, DEFAULT_THEME["primary"])
-        self.assertEqual(DEFAULT_THEME, {"primary": "#E8795B", "background": "#F7EFE6", "text": "#2F3532"})
+        self.assertEqual(DEFAULT_THEME, {"primary": "#176A5B", "background": "#F4F6F5", "text": "#243D42"})
 
     def test_invalid_hex_rejected(self):
         o = f.office()

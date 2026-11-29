@@ -64,13 +64,17 @@ class Membership(models.Model):
         return self.role in (Role.OFFICE_RESPONSIBLE, Role.MANAGER)
 
 
-hex_color = RegexValidator(r"^#[0-9A-Fa-f]{6}$", "رنگ باید کد HEX شش‌رقمی باشد، مثل #E8795B.")
+hex_color = RegexValidator(r"^#[0-9A-Fa-f]{6}$", "رنگ باید کد HEX شش‌رقمی باشد، مثل #176A5B.")
 
+# تم پیش‌فرض = تم اپ قدیمی: سبز با تناژهای متفاوت و کرمی (docs/palette-change-2026-11-28.md).
 DEFAULT_THEME = {
-    "primary": "#E8795B",  # مرجانی
-    "background": "#F7EFE6",  # استخوانی
-    "text": "#2F3532",  # ذغالی
+    "primary": "#176A5B",  # سبز
+    "background": "#F4F6F5",  # پس‌زمینه روشن
+    "text": "#243D42",  # متن
 }
+
+# رنگی که در پالت اپ نیست و به‌عنوان تم هم انتخاب نمی‌شود.
+EXCLUDED_THEME_COLORS = frozenset({"#E8795B"})
 
 
 class UserTheme(models.Model):

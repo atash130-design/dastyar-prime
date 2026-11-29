@@ -266,13 +266,35 @@ class ThemeTests(WebTestBase):
         self.client.post(reverse("settings"), {"primary": "#123456", "background": "#FFFFFF", "text": "#000000"})
         self.assertContains(self.client.get(reverse("today")), "--primary: #123456")
         self.client.force_login(mgr.user)
-        self.assertContains(self.client.get(reverse("today")), "--primary: #E8795B")
+        self.assertContains(self.client.get(reverse("today")), "--primary: #176A5B")
         self.client.force_login(self.resp.user)
         self.client.post(reverse("settings"), {"action": "reset"})
-        self.assertEqual(UserTheme.objects.get(user=self.resp.user).primary, "#E8795B")
+        self.assertEqual(UserTheme.objects.get(user=self.resp.user).primary, "#176A5B")
 
     def test_invalid_hex_rejected(self):
         self.login(self.resp)
         r = self.client.post(reverse("settings"), {"primary": "red;}", "background": "#FFFFFF", "text": "#000000"})
         self.assertEqual(r.status_code, 200)
         self.assertNotContains(self.client.get(reverse("today")), "red;}")
+
+
+class PaletteTests(WebTestBase):
+    """docs/palette-change-2026-11-28.md: پالت فقط سبز و کرمی؛ مرجانی هیچ‌جا."""
+
+    CORAL = "e8795b"
+
+    def test_no_coral_in_stylesheet_or_pages(self):
+        from django.conf import settings
+
+        css = (settings.BASE_DIR / "static" / "dastyar" / "app.css").read_text().lower()
+        self.assertNotIn(self.CORAL, css)
+        self.assertIn("--primary: #176a5b", css)
+        self.login(self.resp)
+        for name in ("today", "case_list", "settings", "help", "case_new"):
+            self.assertNotIn(self.CORAL, self.client.get(reverse(name)).content.decode().lower(), name)
+
+    def test_coral_cannot_be_chosen_as_theme(self):
+        self.login(self.resp)
+        r = self.client.post(reverse("settings"), {"primary": "#e8795b", "background": "#F4F6F5", "text": "#243D42"})
+        self.assertContains(r, "این رنگ در پالت اپ نیست")
+        self.assertFalse(UserTheme.objects.filter(primary__iexact="#E8795B").exists())
