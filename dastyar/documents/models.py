@@ -183,6 +183,9 @@ class DocumentAttachment(models.Model):
     display_name = models.CharField("نام مرتبط", max_length=300)
     attached_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     attached_at = models.DateTimeField(auto_now_add=True)
+    # ناحیه‌ای از تصویر که کنار فیلدهای فرم نشان داده می‌شود (مختصات نسبی ۰ تا ۱): {"x","y","w","h"}.
+    # تصویر کامل همیشه در پرونده می‌ماند؛ این فقط نمای متمرکز است.
+    focus_region = models.JSONField(null=True, blank=True)
     page_approved_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
     )

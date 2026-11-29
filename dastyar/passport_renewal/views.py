@@ -1,5 +1,7 @@
 """صفحه و عملیات فرم ۰۰۱ داخل زبانه «مشخصات و فرم ۰۰۱» پرونده."""
 
+import json
+
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import Http404, HttpResponse
@@ -13,6 +15,9 @@ from dastyar.core.access import Permission, scope_for
 from dastyar.core.digits import to_persian
 from dastyar.documents.models import DocumentAttachment
 from dastyar.web.views import _content_disposition, member_required
+
+from dastyar.documents import operations as docs
+from dastyar.documents import regions
 
 from . import borders, form001, form001_pdf
 from . import form001_ops as ops
@@ -81,6 +86,11 @@ def form001_panel(request, membership, case):
         viewer = next((a for a in attachments if a.pk == int(view_id)), None)
     if viewer is None and attachments:
         viewer = attachments[0]
+    # تصویر گذرنامه کنار فیلدها: فقط بلوک اطلاعات (cto-answers-10)
+    info_region, info_default = None, False
+    if viewer is not None and viewer.case_document.item.code in form001.INFO_BLOCK_ITEMS:
+        info_default = not viewer.focus_region
+        info_region = viewer.focus_region or form001.DEFAULT_INFO_REGION
     labels = {f.key: f.label for f in form001.FIELDS}
     return "passport_renewal/form001.html", {
         "f1": {
@@ -98,6 +108,9 @@ def form001_panel(request, membership, case):
             "image_choices": ops.residence_image_choices(case),
             "attachments": attachments,
             "viewer": viewer,
+            "info_region": info_region,
+            "info_region_default": info_default,
+            "info_region_json": json.dumps(info_region) if info_region else "",
             "versions": ops.versions(membership, case),
             "crops": ops.Form001Draft._meta.get_field("residence_image_crop").choices,
             "can_edit": can_edit_case(membership, case),
@@ -276,3 +289,54 @@ def version_preview(request, case_id, number):
     with version.pdf_file.open("rb") as fh:
         data = fh.read()
     return _png_response(pdfkit.render_png(data, width=1100))
+
+
+def _info_attachment(m, case, attachment_id):
+    """مدرکی که نمای «فقط بلوک اطلاعات» دارد (صفحه مشخصات گذرنامه) و هنوز کنار گذاشته نشده."""
+    try:
+        docs.case_documents(m, case)  # بررسی مجوز مشاهده مدارک
+    except PermissionDenied:
+        raise Http404()
+    attachment = get_object_or_404(
+        DocumentAttachment.objects.select_related("case_document__item", "stored_file"),
+        pk=attachment_id, case_document__case=case,
+        case_document__item__code__in=form001.INFO_BLOCK_ITEMS, set_aside_at__isnull=True,
+    )
+    return attachment
+
+
+@member_required
+def info_region_image(request, case_id, attachment_id):
+    """فقط ناحیه بلوک اطلاعات از تصویر گذرنامه (ناحیه ذخیره‌شده یا پیش‌فرض)."""
+    m = request.membership
+    case = _case(m, case_id)
+    attachment = _info_attachment(m, case, attachment_id)
+    region = attachment.focus_region or form001.DEFAULT_INFO_REGION
+    try:
+        data, _ = regions.crop_jpeg(attachment.stored_file, region)
+    except ValidationError as exc:
+        return HttpResponse(" ".join(exc.messages), status=422, content_type="text/plain; charset=utf-8")
+    response = HttpResponse(data, content_type="image/jpeg")
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+@require_POST
+@member_required
+def info_region_set(request, case_id, attachment_id):
+    m = request.membership
+    case = _case(m, case_id)
+    attachment = _info_attachment(m, case, attachment_id)
+    try:
+        if request.POST.get("reset"):
+            docs.clear_focus_region(m, attachment)
+            messages.success(request, "ناحیه به حالت پیش‌فرض برگشت.")
+        else:
+            docs.set_focus_region(m, attachment, {k: request.POST.get(k) for k in ("x", "y", "w", "h")})
+            messages.success(request, "ناحیه بلوک اطلاعات ذخیره شد. تصویر کامل مدرک تغییری نکرده است.")
+    except (ValidationError, PermissionDenied) as exc:
+        _message_error(request, exc)
+    return redirect(
+        reverse("case_detail", args=[case.pk]) + f"?tab=profile&view={attachment.pk}#f1-viewer"
+    )

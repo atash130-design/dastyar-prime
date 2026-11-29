@@ -241,3 +241,23 @@ input.is-suggested, input.is-suggested:focus { background: var(--cream); border-
 .viewer img { max-height: 70vh; object-fit: contain; }
 .sticky-actions { position: sticky; bottom: 0; background: var(--bg); padding: 10px 0; }
 @media (max-width: 1050px) { .form001-side { position: static; } }
+
+/* نمایشگر زوم و تنظیم ناحیه */
+.zoom-viewer { margin-bottom: 8px; }
+.zoom-toolbar { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+.zoom-toolbar button { min-width: 38px; font-size: 18px; line-height: 1; padding: 6px 10px; }
+.zoom-toolbar [data-zoom="fit"] { font-size: 13px; }
+.zoom-level { margin-right: auto; font-weight: 700; color: var(--muted); font-size: 14px; }
+.zoom-stage {
+  position: relative; height: 340px; overflow: hidden; background: color-mix(in srgb, var(--ink) 8%, var(--bg));
+  border: 1px solid var(--line); border-radius: 10px; cursor: grab; touch-action: none; direction: ltr;
+}
+.zoom-stage.is-grabbing { cursor: grabbing; }
+.zoom-stage:focus-visible { outline: 3px solid color-mix(in srgb, var(--primary) 45%, transparent); outline-offset: 2px; }
+.zoom-img { position: absolute; left: 0; top: 0; transform-origin: 0 0; max-width: none; user-select: none; -webkit-user-drag: none; background: #fff; }
+.zoom-hint { font-size: 12px; margin-top: 4px; }
+.region-editor { margin-top: 10px; }
+.region-editor summary { font-weight: 700; color: var(--primary-strong); }
+.region-stage { position: relative; line-height: 0; margin: 8px 0; cursor: crosshair; touch-action: none; direction: ltr; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.region-stage img { width: 100%; height: auto; display: block; user-select: none; -webkit-user-drag: none; }
+.region-box { position: absolute; border: 2px dashed var(--primary); background: color-mix(in srgb, var(--primary) 15%, transparent); pointer-events: none; }

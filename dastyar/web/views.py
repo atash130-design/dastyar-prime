@@ -53,6 +53,8 @@ ACTION_TITLES = {
     "documents.restored": "بازگرداندن مدرک",
     "documents.page_approved": "تأیید صفحه",
     "documents.status_changed": "تغییر وضعیت مدرک",
+    "documents.focus_region_set": "تنظیم ناحیه بلوک اطلاعات تصویر",
+    "documents.focus_region_cleared": "بازنشانی ناحیه بلوک اطلاعات تصویر",
     "form001.draft_saved": "ذخیره پیش‌نویس فرم ۰۰۱",
     "form001.suggestions_accepted": "تأیید پیشنهادهای فرم ۰۰۱",
     "form001.suggestion_dismissed": "رد پیشنهاد فرم ۰۰۱",

@@ -1,4 +1,4 @@
-{% load dastyar %}
+{% load static dastyar %}
 {% with s=f1.status %}
 <section class="panel" id="form001">
   <div class="doc-head">
@@ -109,11 +109,41 @@
       <nav class="viewer-pick" aria-label="انتخاب مدرک">
         {% for a in f1.attachments %}<a class="button small {% if f1.viewer.pk == a.pk %}primary{% endif %}" href="?tab=profile&view={{ a.pk }}#form001">{{ a.case_document.item.title }}{% if a.case_document.item.multi_page %} — {{ a.page_number|fa }}{% endif %}</a>{% endfor %}
       </nav>
-      <div class="preview-frame viewer">
-        {% if f1.viewer.stored_file.is_pdf %}<img src="{% url 'attachment_page' case.pk f1.viewer.pk 1 %}" alt="{{ f1.viewer.display_name }}">
-        {% else %}<img src="{% url 'attachment_file' case.pk f1.viewer.pk %}" alt="{{ f1.viewer.display_name }}">{% endif %}
+      <div id="f1-viewer"></div>
+      {% if f1.info_region %}
+      <p class="muted">فقط <strong>بلوک اطلاعات</strong> گذرنامه نشان داده می‌شود (نه کل صفحه){% if f1.info_region_default %}؛ ناحیه پیش‌فرض است، اگر درست نیست «تنظیم ناحیه» را بزنید{% endif %}. تصویر کامل در پرونده می‌ماند.</p>
+      {% endif %}
+      <div class="zoom-viewer" data-zoom-viewer>
+        <div class="zoom-toolbar" role="toolbar" aria-label="بزرگ‌نمایی تصویر">
+          <button type="button" data-zoom="in" aria-label="زوم این (بزرگ‌تر)">+</button>
+          <button type="button" data-zoom="out" aria-label="زوم اوت (کوچک‌تر)">−</button>
+          <button type="button" data-zoom="fit" aria-label="اندازه اولیه">اندازه اولیه</button>
+          <span class="zoom-level" data-zoom-level aria-live="polite">۱۰۰٪</span>
+        </div>
+        <div class="zoom-stage" tabindex="0" aria-label="تصویر مدرک؛ با + و − بزرگ و کوچک کنید، با کشیدن جابه‌جا کنید">
+          {% if f1.info_region %}<img class="zoom-img" src="{% url 'form001_info_region' case.pk f1.viewer.pk %}" alt="بلوک اطلاعات {{ f1.viewer.case_document.item.title }}" draggable="false">
+          {% elif f1.viewer.stored_file.is_pdf %}<img class="zoom-img" src="{% url 'attachment_page' case.pk f1.viewer.pk 1 %}" alt="{{ f1.viewer.display_name }}" draggable="false">
+          {% else %}<img class="zoom-img" src="{% url 'attachment_file' case.pk f1.viewer.pk %}" alt="{{ f1.viewer.display_name }}" draggable="false">{% endif %}
+        </div>
+        <div class="muted zoom-hint">زوم: دکمه‌های + و −، یا Ctrl + چرخ ماوس، یا دو انگشت. جابه‌جایی: کشیدن.</div>
       </div>
-      <a class="muted" href="{% url 'attachment_preview' case.pk f1.viewer.pk %}">همه صفحات این مدرک</a>
+      <a class="muted" href="{% url 'attachment_preview' case.pk f1.viewer.pk %}">باز کردن تصویر کامل مدرک</a>
+      {% if f1.info_region and f1.can_edit %}
+      <details class="region-editor" data-region-editor>
+        <summary>تنظیم ناحیه بلوک اطلاعات</summary>
+        <p class="muted">روی تصویر کامل بکشید تا ناحیه‌ی بلوک اطلاعات (نام، نام خانوادگی، نام پدر، کد ملی، شماره گذرنامه، تاریخ‌ها) مشخص شود. این فقط نمای کنار فیلدها را عوض می‌کند و به تصویر کامل دست نمی‌زند.</p>
+        <div class="region-stage" data-region-stage data-initial='{{ f1.info_region_json }}'>
+          <img src="{% if f1.viewer.stored_file.is_pdf %}{% url 'attachment_page' case.pk f1.viewer.pk 1 %}{% else %}{% url 'attachment_file' case.pk f1.viewer.pk %}{% endif %}" alt="تصویر کامل برای انتخاب ناحیه" draggable="false">
+          <div class="region-box" hidden></div>
+        </div>
+        <form method="post" action="{% url 'form001_info_region_set' case.pk f1.viewer.pk %}" class="actions">
+          {% csrf_token %}
+          <input type="hidden" name="x"><input type="hidden" name="y"><input type="hidden" name="w"><input type="hidden" name="h">
+          <button class="primary" type="submit" data-region-save disabled>ذخیره ناحیه</button>
+          <button type="submit" name="reset" value="1" formnovalidate>بازنشانی به پیش‌فرض</button>
+        </form>
+      </details>
+      {% endif %}
       {% else %}<div class="empty">هنوز مدرکی افزوده نشده است.</div>{% endif %}
     </section>
 
@@ -174,6 +204,7 @@
   <div class="preview-frame"><img id="f1-preview-img" alt="پیش‌نمایش فرم ۰۰۱" hidden></div>
 </section>
 {% endwith %}
+<script src="{% static 'dastyar/zoomviewer.js' %}"></script>
 <script>
 (function () {
   var img = document.getElementById('f1-preview-img');

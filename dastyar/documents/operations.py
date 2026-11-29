@@ -259,6 +259,32 @@ def restore(membership, attachment):
     return attachment
 
 
+# ---------- ناحیه متمرکز تصویر ----------
+
+
+def set_focus_region(membership, attachment, region):
+    """ذخیره ناحیه نمای متمرکز (مثلاً بلوک اطلاعات گذرنامه). فقط نما؛ فایل اصلی عوض نمی‌شود."""
+    from .regions import normalize_region
+
+    case = attachment.case_document.case
+    _require_edit(membership, case)
+    attachment.focus_region = normalize_region(region)
+    attachment.save(update_fields=["focus_region"])
+    log_action(membership, "documents.focus_region_set", case, attachment=attachment.pk)
+    return attachment
+
+
+def clear_focus_region(membership, attachment):
+    """بازنشانی به ناحیه پیش‌فرض."""
+    case = attachment.case_document.case
+    _require_edit(membership, case)
+    if attachment.focus_region is not None:
+        attachment.focus_region = None
+        attachment.save(update_fields=["focus_region"])
+        log_action(membership, "documents.focus_region_cleared", case, attachment=attachment.pk)
+    return attachment
+
+
 # ---------- وضعیت و تأیید ----------
 
 
