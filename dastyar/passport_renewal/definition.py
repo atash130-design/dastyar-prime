@@ -19,4 +19,25 @@ WORKFLOW = Workflow(
     closed="closed",
 )
 
-DEFINITION = ServiceDefinition(code=SERVICE_CODE, title="تمدید گذرنامه بزرگسال", workflow=WORKFLOW)
+# الزام عکس و مدرک اقامت با تنظیمات دور زده نمی‌شود (فصل ۷.۳).
+PROTECTED_DOCUMENTS = frozenset({"residence", "photo_2x2"})
+
+# الگوی پیشنهادی شروع — docs/documents-final-list.md (ترتیب نمایش).
+# هر دفتر از روی آن نسخه ۱ الگوی خودش را منتشر می‌کند و بعداً می‌تواند نسخه جدید منتشر کند.
+SUGGESTED_DOCUMENTS = (
+    {"code": "passport_bio_page", "title": "صفحه مشخصات گذرنامه", "required": True, "multi_page": False},
+    {"code": "birth_certificate", "title": "شناسنامه (همه صفحات)", "required": True, "multi_page": True},
+    {"code": "residence", "title": "مدرک اقامت", "required": True, "multi_page": True},
+    {"code": "photo_2x2", "title": "عکس پرسنلی ۲×۲", "required": True, "multi_page": False},
+    {"code": "exit_stamp_page", "title": "صفحه مهر خروج", "required": False, "multi_page": False},
+    {"code": "national_card", "title": "کارت ملی", "required": False, "multi_page": True},
+    {"code": "photo_id", "title": "مدرک عکس‌دار / گواهینامه رانندگی", "required": False, "multi_page": True},
+)
+
+DEFINITION = ServiceDefinition(
+    code=SERVICE_CODE,
+    title="تمدید گذرنامه بزرگسال",
+    workflow=WORKFLOW,
+    protected_documents=PROTECTED_DOCUMENTS,
+    suggested_documents=SUGGESTED_DOCUMENTS,
+)

@@ -1,0 +1,336 @@
+"""
+عملیات مدارک. همه بررسی‌های دسترسی سمت سرور انجام می‌شود.
+"""
+
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import IntegrityError, transaction
+from django.db.models import Max
+from django.dispatch import receiver
+from django.utils import timezone
+
+from dastyar.cases.operations import can_edit_case, visible_cases
+from dastyar.cases.signals import case_opened
+from dastyar.core.access import Permission, log_action, require
+from dastyar.core.models import Role
+
+from . import files
+from .models import (
+    CaseDocument,
+    CaseTemplate,
+    DocumentAttachment,
+    DocumentStatus,
+    DocumentTemplate,
+    StoredFile,
+    TemplateItem,
+)
+
+RECEIVED_LIKE = {DocumentStatus.RECEIVED, DocumentStatus.UNDER_REVIEW, DocumentStatus.APPROVED}
+
+
+# ---------- الگوها ----------
+
+
+def _require_template_manager(membership):
+    # چک‌لیست ۱۲۰.۵: «مدیر یا مدیر دفتر» الگو را تغییر می‌دهد. تطبیق «مدیر دفتر» با سه نقش باز است؛
+    # تا تصمیم نهایی فقط نقش «مدیر» این اختیار را دارد.
+    if membership.role != Role.MANAGER:
+        raise PermissionDenied("انتشار الگوی مدارک فقط برای نقش مدیر مجاز است.")
+
+
+def publish_template(membership, service, items, reason=""):
+    """
+    انتشار نسخه جدید الگوی مدارک برای دفتر عضو.
+    items: فهرست dict با code، title، required، multi_page (به ترتیب نمایش).
+    نسخه‌های قبلی و پرونده‌های متصل به آن‌ها دست‌نخورده می‌مانند.
+    """
+    _require_template_manager(membership)
+    definition = service.definition
+    codes = [i["code"] for i in items]
+    if not items:
+        raise ValidationError("الگو باید دست‌کم یک مدرک داشته باشد.")
+    if len(codes) != len(set(codes)):
+        raise ValidationError("کد مدرک در الگو تکراری است.")
+    for item in items:
+        if item["code"] in definition.protected_documents and not item["required"]:
+            raise ValidationError(f"مدرک «{item['title']}» برای این خدمت اجباری است و اختیاری نمی‌شود.")
+    missing = definition.protected_documents - set(codes)
+    if missing:
+        raise ValidationError("مدارک اجباری این خدمت باید در الگو باشند: " + "، ".join(sorted(missing)))
+
+    with transaction.atomic():
+        existing = DocumentTemplate.objects.select_for_update().filter(office=membership.office, service=service)
+        last = existing.aggregate(v=Max("version"))["v"] or 0
+        existing.filter(is_current=True).update(is_current=False)
+        template = DocumentTemplate.objects.create(
+            office=membership.office,
+            service=service,
+            version=last + 1,
+            reason=reason,
+            published_by=membership.user,
+        )
+        TemplateItem.objects.bulk_create(
+            TemplateItem(
+                template=template,
+                code=i["code"],
+                title=i["title"],
+                is_required=bool(i["required"]),
+                multi_page=bool(i.get("multi_page", False)),
+                order=n,
+            )
+            for n, i in enumerate(items, start=1)
+        )
+        log_action(membership, "documents.template_published", template, version=template.version)
+    return template
+
+
+def publish_suggested_template(membership, service, reason="نسخه اولیه از الگوی پیشنهادی خدمت"):
+    return publish_template(membership, service, list(service.definition.suggested_documents), reason)
+
+
+def current_template(office, service):
+    return DocumentTemplate.objects.filter(office=office, service=service, is_current=True).first()
+
+
+@receiver(case_opened)
+def _attach_template_on_case_open(sender, case, membership, **kwargs):
+    template = current_template(case.office, case.service)
+    if template is None:
+        # تراکنش تشکیل پرونده برگردانده می‌شود؛ پرونده بدون الگو ساخته نمی‌شود.
+        raise ValidationError("برای این خدمت در این دفتر هنوز الگوی مدارک منتشر نشده است.")
+    CaseTemplate.objects.create(case=case, template=template)
+    CaseDocument.objects.bulk_create(CaseDocument(case=case, item=item) for item in template.items.all())
+
+
+# ---------- دسترسی ----------
+
+
+def _require_view(membership, case):
+    require(membership, Permission.VIEW_DOCUMENTS)
+    if not visible_cases(membership).filter(pk=case.pk).exists():
+        raise PermissionDenied("پرونده یافت نشد یا دسترسی ندارید.")
+
+
+def _require_edit(membership, case):
+    if not can_edit_case(membership, case):
+        raise PermissionDenied("پرونده یافت نشد یا دسترسی ندارید.")
+
+
+def case_documents(membership, case):
+    _require_view(membership, case)
+    return case.documents.select_related("item").prefetch_related("attachments")
+
+
+# ---------- نام‌گذاری ----------
+
+
+def _display_name(customer, item, short_id, extension, page_number):
+    date = timezone.localdate().isoformat()
+    name = f"{customer.first_name_fa} {customer.last_name_fa} - {item.title} - {date} - {short_id}"
+    if item.multi_page:
+        name += f" - صفحه {page_number}"
+    return name + extension
+
+
+def _create_stored_file(membership, customer, uploaded):
+    extension, content_type, size, sha256 = files.inspect_upload(uploaded)
+    for _ in range(10):
+        stored = StoredFile(
+            office=membership.office,
+            customer=customer,
+            extension=extension,
+            content_type=content_type,
+            size=size,
+            sha256=sha256,
+            original_name=(getattr(uploaded, "name", "") or "")[:255],
+            short_id=files.new_short_id(),
+            uploaded_by=membership.user,
+        )
+        try:
+            with transaction.atomic():
+                stored.file.save("upload", uploaded, save=True)
+            return stored
+        except IntegrityError:
+            stored.file.delete(save=False)
+            continue
+    raise ValidationError("ساخت شناسه یکتای فایل ممکن نشد؛ دوباره تلاش کنید.")
+
+
+def _next_page(case_document):
+    last = case_document.attachments.filter(set_aside_at__isnull=True).aggregate(p=Max("page_number"))["p"]
+    return (last or 0) + 1
+
+
+def _mark_received(membership, case_document):
+    if case_document.status in (DocumentStatus.NOT_RECEIVED, DocumentStatus.NEEDS_REPLACEMENT):
+        _set_status(membership, case_document, DocumentStatus.RECEIVED)
+
+
+def _attach(membership, case_document, stored, page_number):
+    item = case_document.item
+    if not item.multi_page:
+        page_number = 1
+    elif page_number is None:
+        page_number = _next_page(case_document)
+    attachment = DocumentAttachment.objects.create(
+        case_document=case_document,
+        stored_file=stored,
+        page_number=page_number,
+        display_name=_display_name(case_document.case.customer, item, stored.short_id, stored.extension, page_number),
+        attached_by=membership.user,
+    )
+    _mark_received(membership, case_document)
+    return attachment
+
+
+# ---------- افزودن، استفاده مجدد، کنارگذاری ----------
+
+
+def upload_document(membership, case_document, uploaded, page_number=None):
+    case = case_document.case
+    _require_edit(membership, case)
+    with transaction.atomic():
+        stored = _create_stored_file(membership, case.customer, uploaded)
+        attachment = _attach(membership, case_document, stored, page_number)
+        log_action(
+            membership, "documents.uploaded", case,
+            item=case_document.item.code, file=str(stored.pk), page=attachment.page_number,
+        )
+    return attachment
+
+
+def reusable_files(membership, case):
+    """فایل‌های موجود در پوشه همان مشتری، برای استفاده مجدد بدون کپی."""
+    _require_edit(membership, case)
+    return StoredFile.objects.filter(office=case.office, customer=case.customer)
+
+
+def reuse_file(membership, case_document, stored_file, page_number=None):
+    case = case_document.case
+    _require_edit(membership, case)
+    if stored_file.office_id != case.office_id or stored_file.customer_id != case.customer_id:
+        raise PermissionDenied("فایل متعلق به پوشه این مشتری نیست.")
+    with transaction.atomic():
+        attachment = _attach(membership, case_document, stored_file, page_number)
+        log_action(membership, "documents.reused", case, item=case_document.item.code, file=str(stored_file.pk))
+    return attachment
+
+
+def set_aside(membership, attachment):
+    case_document = attachment.case_document
+    _require_edit(membership, case_document.case)
+    if not attachment.is_active:
+        return attachment
+    with transaction.atomic():
+        attachment.set_aside_at = timezone.now()
+        attachment.set_aside_by = membership.user
+        attachment.save(update_fields=["set_aside_at", "set_aside_by"])
+        if not case_document.attachments.filter(set_aside_at__isnull=True).exists() and (
+            case_document.status in RECEIVED_LIKE
+        ):
+            _set_status(membership, case_document, DocumentStatus.NOT_RECEIVED)
+        log_action(membership, "documents.set_aside", case_document.case, attachment=attachment.pk)
+    return attachment
+
+
+def restore(membership, attachment):
+    case_document = attachment.case_document
+    _require_edit(membership, case_document.case)
+    if attachment.is_active:
+        return attachment
+    with transaction.atomic():
+        attachment.set_aside_at = None
+        attachment.set_aside_by = None
+        # تأیید صفحه پس از بازگرداندن دوباره لازم است.
+        attachment.page_approved_at = None
+        attachment.page_approved_by = None
+        attachment.save(update_fields=["set_aside_at", "set_aside_by", "page_approved_at", "page_approved_by"])
+        _mark_received(membership, case_document)
+        log_action(membership, "documents.restored", case_document.case, attachment=attachment.pk)
+    return attachment
+
+
+# ---------- وضعیت و تأیید ----------
+
+
+def _set_status(membership, case_document, status):
+    case_document.status = status
+    case_document.status_changed_by = membership.user
+    case_document.status_changed_at = timezone.now()
+    case_document.save(update_fields=["status", "status_changed_by", "status_changed_at"])
+
+
+def approve_page(membership, attachment):
+    """تأیید جداگانه هر صفحه (مثلاً هر صفحه شناسنامه) فقط توسط مسئول دفتر."""
+    require(membership, Permission.APPROVE_DATA)
+    case = attachment.case_document.case
+    if case.office_id != membership.office_id:
+        raise PermissionDenied("پرونده یافت نشد یا دسترسی ندارید.")
+    if not attachment.is_active:
+        raise ValidationError("صفحه کنارگذاشته‌شده قابل تأیید نیست.")
+    attachment.page_approved_at = timezone.now()
+    attachment.page_approved_by = membership.user
+    attachment.save(update_fields=["page_approved_at", "page_approved_by"])
+    log_action(membership, "documents.page_approved", case, attachment=attachment.pk)
+    return attachment
+
+
+def change_status(membership, case_document, status):
+    case = case_document.case
+    status = DocumentStatus(status)
+    active = case_document.attachments.filter(set_aside_at__isnull=True)
+
+    if status in (DocumentStatus.APPROVED, DocumentStatus.NOT_NEEDED):
+        require(membership, Permission.APPROVE_DATA)
+        if case.office_id != membership.office_id:
+            raise PermissionDenied("پرونده یافت نشد یا دسترسی ندارید.")
+    else:
+        _require_edit(membership, case)
+
+    item = case_document.item
+    if status == DocumentStatus.APPROVED:
+        if not active.exists():
+            raise ValidationError("مدرکی بدون فایل تأیید نمی‌شود.")
+        if item.multi_page and active.filter(page_approved_at__isnull=True).exists():
+            raise ValidationError("همه صفحات این مدرک باید جداگانه تأیید شوند.")
+    elif status == DocumentStatus.NOT_NEEDED:
+        if item.is_required or item.code in case.service.definition.protected_documents:
+            raise ValidationError("مدرک اجباری را نمی‌توان «لازم نیست» کرد.")
+    elif status in (DocumentStatus.RECEIVED, DocumentStatus.UNDER_REVIEW):
+        if not active.exists():
+            raise ValidationError("برای این وضعیت باید فایل مدرک افزوده شده باشد.")
+
+    with transaction.atomic():
+        previous = case_document.status
+        _set_status(membership, case_document, status)
+        log_action(membership, "documents.status_changed", case, item=item.code, from_status=previous, to_status=status)
+    return case_document
+
+
+# ---------- شمارنده و درخواست مدارک ناقص ----------
+
+
+def completion(case):
+    """
+    شمارش بر اساس اقلام اجباری نسخه الگوی همان پرونده؛ دریافت و تأیید جدا شمرده می‌شوند.
+    فرمول نهایی شمارنده هنوز باز است (چک‌لیست ۱۲۰.۴).
+    """
+    docs = list(case.documents.select_related("item"))
+    required = [d for d in docs if d.item.is_required]
+    return {
+        "total_required": len(required),
+        "received_required": sum(d.status in RECEIVED_LIKE for d in required),
+        "approved_required": sum(d.status == DocumentStatus.APPROVED for d in required),
+        "missing": [d.item.title for d in required if d.status not in RECEIVED_LIKE],
+    }
+
+
+def missing_documents_text(membership, case):
+    """متن «کپی درخواست مدارک ناقص» برای واتس‌اپ یا ایمیل."""
+    _require_view(membership, case)
+    missing = completion(case)["missing"]
+    if not missing:
+        return "همه مدارک اجباری دریافت شده است."
+    lines = ["لطفاً مدارک زیر را ارسال کنید:"]
+    lines += [f"{n}. {title}" for n, title in enumerate(missing, start=1)]
+    return "\n".join(lines)
+

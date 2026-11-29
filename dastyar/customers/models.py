@@ -6,6 +6,8 @@ from django.db import models
 
 from dastyar.core.models import Office
 
+from .validators import normalize_digits, validate_national_id
+
 
 class Customer(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -15,6 +17,8 @@ class Customer(models.Model):
     last_name_fa = models.CharField("نام خانوادگی فارسی", max_length=100)
     first_name_en = models.CharField("نام انگلیسی", max_length=100)
     last_name_en = models.CharField("نام خانوادگی انگلیسی", max_length=100)
+    # کلید اصلی تشخیص مشتری تکراری (تصمیم CTO). ممکن است هنوز وارد نشده باشد.
+    national_id = models.CharField("کد ملی", max_length=10, blank=True, validators=[validate_national_id])
     phone_mobile = models.CharField("تلفن همراه", max_length=32, blank=True)
     phone_home = models.CharField("تلفن منزل", max_length=32, blank=True)
     email = models.EmailField("ایمیل", blank=True)
@@ -24,6 +28,17 @@ class Customer(models.Model):
         verbose_name = "مشتری"
         verbose_name_plural = "مشتریان"
         indexes = [models.Index(fields=["office", "last_name_en"])]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["office", "national_id"],
+                condition=~models.Q(national_id=""),
+                name="uniq_customer_national_id_per_office",
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        self.national_id = normalize_digits(self.national_id)
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.first_name_fa} {self.last_name_fa}"

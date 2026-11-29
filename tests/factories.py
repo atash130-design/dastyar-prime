@@ -12,10 +12,14 @@ from dastyar.services.models import OfficeService, Service
 _seq = itertools.count(1)
 
 
-def office(title=None, enable_passport=True):
+def office(title=None, enable_passport=True, publish_template=True):
     o = Office.objects.create(title=title or f"دفتر آزمایشی {next(_seq)}")
     if enable_passport:
         OfficeService.objects.create(office=o, service=passport_service(), is_enabled=True)
+        if publish_template:
+            from dastyar.documents.operations import publish_suggested_template
+
+            publish_suggested_template(manager(o), passport_service())
     return o
 
 
@@ -38,6 +42,13 @@ def manager(office):
 
 def colleague(office):
     return member(office, Role.COLLEAGUE)
+
+
+def national_id(prefix):
+    """ساخت کد ملی ساختگی معتبر از ۹ رقم اول."""
+    prefix = str(prefix).zfill(9)[:9]
+    r = sum(int(prefix[i]) * (10 - i) for i in range(9)) % 11
+    return prefix + str(r if r < 2 else 11 - r)
 
 
 def customer(office, last_name_en="TESTSURNAME"):

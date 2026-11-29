@@ -47,6 +47,10 @@ class ServiceDefinition:
     code: str
     title: str
     workflow: Workflow
+    # کد مدارکی که در هیچ نسخه الگو نباید اختیاری شوند یا «لازم نیست» بگیرند.
+    protected_documents: frozenset = frozenset()
+    # الگوی پیشنهادی شروع مدارک (داده، نه کد ثابت پرونده‌ها). هر دفتر الگوی خودش را منتشر می‌کند.
+    suggested_documents: tuple = ()
 
 
 _REGISTRY = {}

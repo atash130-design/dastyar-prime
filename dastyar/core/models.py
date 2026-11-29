@@ -47,9 +47,13 @@ class Membership(models.Model):
     class Meta:
         verbose_name = "عضویت"
         verbose_name_plural = "عضویت‌ها"
-        # عضویت کاربر در چند دفتر هنوز باز است؛ در هر دفتر فقط یک عضویت.
         constraints = [
             models.UniqueConstraint(fields=["office", "user"], name="uniq_membership_office_user"),
+            # تصمیم CTO برای فاز اول: هر کاربر فقط عضو فعال یک دفتر است.
+            # ساختار داده چنددفتره می‌ماند؛ برای فعال‌کردن آن فقط این قید برداشته می‌شود.
+            models.UniqueConstraint(
+                fields=["user"], condition=models.Q(is_active=True), name="uniq_active_membership_per_user"
+            ),
         ]
 
     def __str__(self):

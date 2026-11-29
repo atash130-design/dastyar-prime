@@ -13,6 +13,7 @@ from dastyar.core.access import ASSIGNED_ONLY, FULL, Permission, log_action, req
 from dastyar.services.models import is_service_available
 
 from .models import Case, CaseAssignment, CaseCounter, StatusApproval
+from .signals import case_opened
 
 
 class DuplicateCaseOutOfScope(Exception):
@@ -52,7 +53,7 @@ def get_case(membership, case_id):
         raise PermissionDenied("پرونده یافت نشد یا دسترسی ندارید.")
 
 
-def _can_edit(membership, case):
+def can_edit_case(membership, case):
     scope = scope_for(membership, Permission.EDIT_CASES)
     if scope == FULL:
         return case.office_id == membership.office_id
@@ -91,6 +92,8 @@ def open_case(membership, customer, service):
                 created_by=membership.user,
             )
             log_action(membership, "case.created", case, number=case.number)
+            # ماژول‌های دیگر (مثل مدارک) بدون وابستگی هسته پرونده به آن‌ها واکنش نشان می‌دهند.
+            case_opened.send(sender=Case, case=case, membership=membership)
             return case, True
     except IntegrityError:
         # درخواست هم‌زمان یا دوبار کلیک: پرونده باز دیگری همین الان ساخته شده است.
@@ -153,7 +156,7 @@ def approve_status_change(membership, case, to_status):
 
 
 def update_note(membership, case, note):
-    if not _can_edit(membership, case):
+    if not can_edit_case(membership, case):
         raise PermissionDenied("پرونده یافت نشد یا دسترسی ندارید.")
     case.note = note
     case.save(update_fields=["note"])
