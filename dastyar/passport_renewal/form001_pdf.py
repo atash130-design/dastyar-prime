@@ -28,11 +28,28 @@ TEMPLATE_SHA256 = "d215397a8cc2dcd0d2dd79cb84eb93616cc5a9e213bfe8e3e0116ac979cb6
 PAGE_W, PAGE_H = 612, 792
 
 # ---------- خانه‌های نام لاتین ----------
+# مختصات واقعی هر مربع، اندازه‌گیری‌شده روی خود قالب (form001_geometry.py). سه ردیف قالب دقیقاً
+# هم‌تراز نیستند و فاصله مرکزها یکنواخت نیست؛ پس جدول مستقیم استفاده می‌شود، نه فرمول.
 BOX_COUNT = 20
-BOX_LEFT0 = 67.5
-BOX_PITCH = 15.895
-BOX_W = 13.0
-LATIN_ROWS = {"first_en": (625.25, 647.25), "last_en": (593.5, 615.5), "father_en": (562.25, 584.25)}
+LATIN_BOXES = {
+    "first_en": {"cy": 635.95, "top": 646.94, "bottom": 624.97,
+        "centers": (74.36, 90.09, 105.97, 121.83, 137.72, 153.61, 169.53, 185.34, 201.28, 217.19, 233.16, 248.98, 264.97, 280.91, 296.80, 312.72, 328.67, 344.59, 360.48, 376.28)},
+    "last_en": {"cy": 604.27, "top": 615.25, "bottom": 593.28,
+        "centers": (75.20, 90.97, 106.83, 122.66, 138.56, 154.41, 170.17, 186.03, 201.91, 217.59, 233.45, 249.28, 265.02, 280.84, 296.70, 312.41, 328.27, 344.09, 359.84, 375.55)},
+    "father_en": {"cy": 572.95, "top": 583.94, "bottom": 561.97,
+        "centers": (75.33, 90.97, 106.83, 122.66, 138.39, 154.28, 170.05, 185.91, 201.78, 217.48, 233.34, 249.16, 264.91, 280.72, 296.58, 312.28, 328.14, 343.98, 359.72, 375.42)},
+}
+LATIN_ROWS = {key: (row["bottom"], row["top"]) for key, row in LATIN_BOXES.items()}
+
+# وسط‌چین شدن «جوهر» حرف، نه پهنای حرف: فاصله مرکز جوهر از مرکز پهنای حرف (pt، برای Helvetica-Bold ۱۲).
+# اندازه‌گیری‌شده با رندر ۲۴ برابر؛ در اندازه دیگر متناسب مقیاس می‌شود.
+INK_DX = {
+    "A": 0.00, "B": 0.15, "C": 0.04, "D": 0.23, "E": 0.19, "F": 0.31, "G": -0.12, "H": -0.02, "I": 0.00,
+    "J": -0.31, "K": 0.48, "L": 0.29, "M": 0.00, "N": 0.00, "O": 0.00, "P": 0.23, "Q": 0.00, "R": 0.17,
+    "S": 0.00, "T": 0.00, "U": 0.00, "V": 0.00, "W": 0.00, "X": 0.00, "Y": 0.02, "Z": 0.00,
+    "'": -0.06, "-": 0.02,
+}
+CAP_CENTER_EM = 0.359  # مرکز ارتفاع حروف بزرگ بالای خط پایه (۰٫۷۱۸ ÷ ۲)
 
 # ---------- کد ملی (۳-۶-۱ از چپ؛ هر عدد وسط خط خودش) ----------
 NID_SEGMENTS = (22.8, 44.9, 67.0, 98.1, 120.2, 142.0, 164.1, 186.2, 208.1, 239.3)
@@ -117,32 +134,32 @@ DECLARATION_NAME = {"right": 379.0, "left": 302.0, "baseline": 51.5}
 
 # ---------- ابزار رسم ----------
 
-FIRST_CENTER = BOX_LEFT0 + BOX_W / 2
-LAST_CENTER = BOX_LEFT0 + (BOX_COUNT - 1) * BOX_PITCH + BOX_W / 2
 LATIN_FONT_SIZE = 12.0
 
 
-def latin_layout(text, field_label):
+def latin_layout(key, text, field_label):
     """
-    مرکز هر حرف و اندازه حرف. تا ۲۰ حرف: هر حرف وسط خانه خودش (مثل قبل).
-    بیشتر: همه حرف‌ها بین مرکز اولین و آخرین خانه با فاصله کمتر پخش می‌شوند و در صورت نیاز
+    مرکز هر حرف و اندازه حرف. تا ۲۰ حرف: هر حرف وسط مربع خودش (مرکز اندازه‌گیری‌شده همان مربع).
+    بیشتر: همه حرف‌ها بین مرکز اولین و آخرین مربع همان ردیف با فاصله کمتر پخش می‌شوند و در صورت نیاز
     اندازه حرف کمی کوچک می‌شود تا حروف پهن به هم نخورند. فاصله بین کلمه‌ها یک جایگاه حساب می‌شود.
     """
     from reportlab.pdfbase.pdfmetrics import stringWidth
 
+    centers = LATIN_BOXES[key]["centers"]
     n = len(text)
     if n > LATIN_MAX_LETTERS:
         raise ValidationError(
             f"«{field_label}» بیش از {LATIN_MAX_LETTERS} حرف است و حتی با فشرده‌نویسی در خانه‌های فرم جا نمی‌شود."
         )
     if n <= BOX_COUNT:
-        return [FIRST_CENTER + i * BOX_PITCH for i in range(n)], LATIN_FONT_SIZE
-    pitch = (LAST_CENTER - FIRST_CENTER) / (n - 1)
+        return list(centers[:n]), LATIN_FONT_SIZE
+    first, last = centers[0], centers[-1]
+    pitch = (last - first) / (n - 1)
     widest = stringWidth("W", pdfkit.LATIN_FONT_BOLD, LATIN_FONT_SIZE)
     size = LATIN_FONT_SIZE
     if widest > pitch * 0.92:
         size = max(6.0, LATIN_FONT_SIZE * pitch * 0.92 / widest)
-    return [FIRST_CENTER + i * pitch for i in range(n)], size
+    return [first + i * pitch for i in range(n)], size
 
 
 def _font_for(text, bold=False):
@@ -156,25 +173,41 @@ def _clean(text):
     return pdfkit.visual(text).replace("‌", "")
 
 
-def _draw_in_cell(c, text, x_left, x_right, baseline, size, field_label, max_size=None, align=None):
-    """متن را در عرض مجاز می‌نویسد؛ فارسی راست‌چین و لاتین چپ‌چین. اگر جا نشود خطای روشن می‌دهد."""
+def _draw_in_cell(c, text, x_left, x_right, baseline, size, field_label, max_size=None, align=None, condense_to=None):
+    """
+    متن را در عرض مجاز می‌نویسد؛ فارسی راست‌چین و لاتین چپ‌چین. اگر جا نشود خطای روشن می‌دهد.
+    condense_to (مثلاً ۰٫۶): اگر حتی با کوچک‌ترین اندازه جا نشد، حرف‌ها تا این نسبت باریک می‌شوند
+    (فشرده‌نویسی افقی، بدون بریدن متن)؛ برای خط‌های کوتاه مثل نقطه‌چین «اینجانب».
+    """
     text = (text or "").strip()
     if not text:
         return
     font = _font_for(text)
     use = pdfkit.fit_size(text, font, min(size, max_size or size), x_right - x_left)
+    scale = 1.0
+    if use is None and condense_to:
+        use = 6.0
+        scale = (x_right - x_left) / pdfkit.text_width(text, font, use)
+        if scale < condense_to:
+            use = None
     if use is None:
         raise ValidationError(f"«{field_label}» در خانه فرم جا نمی‌شود؛ متن را کوتاه‌تر وارد کنید.")
     c.setFont(font, use)
     shaped = _clean(text)
     rtl = pdfkit.has_rtl(text)
     align = align or ("right" if rtl else "left")
+    anchor = {"right": x_right, "center": (x_left + x_right) / 2, "left": x_left}[align]
+    c.saveState()
+    c.translate(anchor, baseline)
+    if scale < 1.0:
+        c.scale(scale, 1)
     if align == "right":
-        c.drawRightString(x_right, baseline, shaped)
+        c.drawRightString(0, 0, shaped)
     elif align == "center":
-        c.drawCentredString((x_left + x_right) / 2, baseline, shaped)
+        c.drawCentredString(0, 0, shaped)
     else:
-        c.drawString(x_left, baseline, shaped)
+        c.drawString(0, 0, shaped)
+    c.restoreState()
 
 
 def _mask(c, box):
@@ -196,6 +229,11 @@ def _tick(c, x, y, size=TICK_SIZE):
     c.line(x + inset, y + inset, x + size - inset, y + size - inset)
     c.line(x + inset, y + size - inset, x + size - inset, y + inset)
     c.restoreState()
+
+
+def _persian_name(values):
+    """نام و نام خانوادگی فارسی؛ در هر سه جای «اینجانب» فقط همین چاپ می‌شود (دور هشتم)."""
+    return f"{values.get('first_name', '')} {values.get('last_name', '')}".strip()
 
 
 def _display_name(values):
@@ -272,14 +310,16 @@ def build_overlay(values, residence_image=None, residence_crop="full"):
         for ch, left in zip(digits, positions):
             c.drawCentredString(left + NID_SEG_W / 2, NID_BASELINE, ch)
 
-    # نام‌های لاتین: حرف‌به‌حرف، حروف بزرگ. بیش از ۲۰ حرف: حروف نزدیک‌تر نوشته می‌شوند تا جا شود.
-    for key, (y0, y1) in LATIN_ROWS.items():
+    # نام‌های لاتین: حرف‌به‌حرف، حروف بزرگ، جوهر هر حرف دقیقاً وسط مربع خودش. بیش از ۲۰ حرف: نزدیک‌تر.
+    latin_labels = {"first_en": "نام انگلیسی", "last_en": "نام خانوادگی انگلیسی", "father_en": "نام پدر انگلیسی"}
+    for key, row in LATIN_BOXES.items():
         text = v(key).upper()
-        centers, size = latin_layout(text, {"first_en": "نام انگلیسی", "last_en": "نام خانوادگی انگلیسی", "father_en": "نام پدر انگلیسی"}[key])
+        centers, size = latin_layout(key, text, latin_labels[key])
         c.setFont(pdfkit.LATIN_FONT_BOLD, size)
+        baseline = row["cy"] - CAP_CENTER_EM * size
         for ch, cx in zip(text, centers):
             if ch != " ":
-                c.drawCentredString(cx, (y0 + y1) / 2 - size * 0.35, ch)
+                c.drawCentredString(cx - INK_DX.get(ch, 0.0) * size / LATIN_FONT_SIZE, baseline, ch)
 
     # نام‌های فارسی
     fa_labels = {"first_name": "نام", "last_name": "نام خانوادگی", "father": "نام پدر"}
@@ -352,8 +392,11 @@ def build_overlay(values, residence_image=None, residence_crop="full"):
                 c.drawString(box["left"], y, shaped)
             y -= size + 3
 
+    # در هر سه جای «اینجانب» (دو بخش وسط-راست و خط اظهار پایین) نام و نام خانوادگی فارسی می‌آید؛
+    # نام لاتین فقط در خانه‌های لاتین بالای فرم است و هیچ‌وقت جایگزین نام فارسی نمی‌شود (دور هشتم).
+    name = _persian_name(values)
+
     # تابعیت خارجی و پناهندگی: تیک فقط از پاسخ صریح «بله»؛ نام متقاضی مقابل «اینجانب»
-    name = _display_name(values)
     if v("foreign_citizen") == YesNo.YES:
         _tick(c, *FOREIGN["tick"], size=TICK_BIG)
         _draw_in_cell(c, name, FOREIGN["name_left"], FOREIGN["name_right"], FOREIGN["baseline"], 10, "نام متقاضی")
@@ -389,7 +432,9 @@ def build_overlay(values, residence_image=None, residence_crop="full"):
     # «اینجانب …»: نام و نام خانوادگی متقاضی؛ فقط محل امضا خالی می‌ماند (دستور صاحب کار، بند ۷۴)
     if name:
         box = DECLARATION_NAME
-        _draw_in_cell(c, name, box["left"], box["right"], box["baseline"], 10, "نام متقاضی (اینجانب)")
+        _draw_in_cell(
+            c, name, box["left"], box["right"], box["baseline"], 10, "نام متقاضی (اینجانب)", condense_to=0.6,
+        )
 
     # تاریخ فرم
     if v("form_date"):
