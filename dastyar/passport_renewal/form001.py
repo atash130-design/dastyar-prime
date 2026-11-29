@@ -267,21 +267,53 @@ def reading_values(case):
     return values
 
 
+LICENCE_SOURCE = "خواندن گواهینامه انتاریو (فقط اگر نشانی هنوز معتبر و به‌روز است تأیید کنید)"
+LICENCE_KEYS = ("address", "unit", "city", "province", "postal")
+
+
+def licence_values(case):
+    """نشانی خوانده‌شده از گواهینامه انتاریو (چک‌لیست ۲۵ و ۲۶)؛ فقط از خواندن معتبر و فقط پیشنهاد."""
+    from dastyar.documents.operations import latest_valid_licence_reading
+
+    reading = latest_valid_licence_reading(case)
+    if reading is None:
+        return {}
+    d = reading.data
+    values = {}
+    for key in LICENCE_KEYS:
+        if d.get(key):
+            value = normalize(key, d[key])
+            if value:
+                values[key] = value
+    return values
+
+
+def reading_source_label(key):
+    return LICENCE_SOURCE if key in LICENCE_KEYS else READING_SOURCE
+
+
+def all_reading_values(case):
+    return {**licence_values(case), **reading_values(case)}
+
+
 def _apply_reading(case, data, out):
-    for key, value in reading_values(case).items():
+    for key, value in all_reading_values(case).items():
+        label = reading_source_label(key)
+        # نشانی گواهینامه همیشه تأیید جداگانه می‌خواهد: معتبر و به‌روز بودن آن را مسئول دفتر تأیید می‌کند (چک‌لیست ۷۰)
+        review = key in LICENCE_KEYS
         existing, current = out.get(key), data.get(key) or ""
         if not current:
             if existing is None:
-                out[key] = {"value": value, "source": READING_SOURCE, "needs_review": False, "conflict": False,
+                out[key] = {"value": value, "source": label, "needs_review": review, "conflict": False,
                             "from_reading": True}
             elif existing["value"] != value:
-                existing["reading_alt"] = {"value": value, "source": READING_SOURCE}
+                existing["reading_alt"] = {"value": value, "source": label}
         elif current != value:
             if existing is None:
-                out[key] = {"value": value, "source": READING_SOURCE, "needs_review": True, "conflict": True,
+                out[key] = {"value": value, "source": label, "needs_review": True, "conflict": True,
                             "from_reading": True}
             elif existing["value"] != value:
-                existing["reading_alt"] = {"value": value, "source": READING_SOURCE}
+                existing["reading_alt"] = {"value": value, "source": label}
 
 # تصویر گذرنامه کنار فیلدها فقط بلوک اطلاعات را نشان می‌دهد، نه کل صفحه (docs/cto-answers-10.md).
 # تصویر کامل در پرونده می‌ماند و از خود مدرک باز می‌شود.

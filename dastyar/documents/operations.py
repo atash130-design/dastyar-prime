@@ -288,6 +288,7 @@ def clear_focus_region(membership, attachment):
 # ---------- خواندن محلی مدرک (MRZ) ----------
 
 READING_ITEMS = ("passport_bio_page",)
+LICENCE_ITEMS = ("photo_id",)
 _MAX_LINE = 200
 _MAX_MS = 3_600_000
 
@@ -348,6 +349,51 @@ def record_mrz_reading(membership, attachment, line1, line2, meta=None, dry_run=
     log_action(membership, "documents.mrz_read", case, attachment=attachment.pk, valid=result.valid, method=method,
                total_ms=reading.total_ms)
     return result, reading
+
+
+def record_licence_reading(membership, attachment, text, meta=None, dry_run=False):
+    """
+    متن خام خوانده‌شده از گواهینامه انتاریو در مرورگر؛ سرور خودش تحلیل می‌کند. فقط مقدارهای تحلیل‌شده ذخیره
+    می‌شوند (نه متن خام). نتیجه فقط پیشنهاد است و استفاده از نشانی نیاز به تأیید معتبر و به‌روز بودن دارد (چک‌لیست ۷۰).
+    """
+    from . import licence
+    from .models import DocumentReading
+
+    case = attachment.case_document.case
+    _require_edit(membership, case)
+    if attachment.case_document.item.code not in LICENCE_ITEMS or not attachment.is_active:
+        raise PermissionDenied("این مدرک خواندن نشانی ندارد.")
+    text = (text or "")[:6000]
+    if not text.strip():
+        raise ValidationError("متنی خوانده نشد.")
+    result = licence.parse_licence_text(text)
+    if dry_run:
+        return result, None
+    meta = meta or {}
+    method = meta.get("method") if meta.get("method") in (DocumentReading.METHOD_OCR, DocumentReading.METHOD_PDF_TEXT) \
+        else DocumentReading.METHOD_OCR
+    try:
+        attempts = max(1, min(int(meta.get("attempts") or 1), 50))
+    except (TypeError, ValueError):
+        attempts = 1
+    reading = DocumentReading.objects.create(
+        case=case, attachment=attachment, kind="licence", valid=result.valid, data=result.to_dict(), method=method,
+        attempts=attempts, load_ms=_bounded_int(meta.get("load_ms")), recognize_ms=_bounded_int(meta.get("recognize_ms")),
+        total_ms=_bounded_int(meta.get("total_ms")), client_info=str(meta.get("client_info") or "")[:200],
+        created_by=membership.user,
+    )
+    log_action(membership, "documents.licence_read", case, attachment=attachment.pk, valid=result.valid, method=method,
+               total_ms=reading.total_ms)
+    return result, reading
+
+
+def latest_valid_licence_reading(case):
+    from .models import DocumentReading
+
+    return (
+        DocumentReading.objects.filter(case=case, kind="licence", valid=True, attachment__set_aside_at__isnull=True)
+        .select_related("attachment").order_by("-created_at").first()
+    )
 
 
 def latest_valid_reading(case):

@@ -163,7 +163,7 @@ def accept_reading_values(membership, case, keys):
     _require_edit(membership, case)
     with transaction.atomic():
         draft = Form001Draft.objects.select_for_update().get_or_create(case=case)[0]
-        values = form001.reading_values(case)
+        values = form001.all_reading_values(case)
         applied = []
         for key in keys:
             if key in values:

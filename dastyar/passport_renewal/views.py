@@ -80,6 +80,28 @@ def _reader_context(request, membership, case, viewer, data):
     }
 
 
+def _licence_context(request, membership, case):
+    """دکمه «خواندن نشانی گواهینامه» برای مدرک عکس‌دار/گواهینامه؛ فقط برای کسی که اجازه ویرایش دارد."""
+    from dastyar.documents.models import DocumentReading
+
+    if not can_edit_case(membership, case):
+        return None
+    att = (DocumentAttachment.objects.select_related("case_document__item", "stored_file")
+           .filter(case_document__case=case, case_document__item__code__in=docs.LICENCE_ITEMS, set_aside_at__isnull=True)
+           .order_by("-pk").first())
+    if att is None:
+        return None
+    last = DocumentReading.objects.filter(attachment=att, kind="licence").order_by("-created_at").first()
+    return {
+        "attachment": att,
+        "is_pdf": att.stored_file.is_pdf,
+        "image_url": reverse("attachment_file", args=[case.pk, att.pk]),
+        "post_url": reverse("form001_licence_reading", args=[case.pk, att.pk]),
+        "last": last,
+        "info": last.data if last is not None and last.valid else None,
+    }
+
+
 def form001_panel(request, membership, case):
     draft = ops.get_draft(membership, case)
     data = ops.data_of(draft)
@@ -140,6 +162,7 @@ def form001_panel(request, membership, case):
             "attachments": attachments,
             "viewer": viewer,
             "reader": _reader_context(request, membership, case, viewer, data),
+            "licence": _licence_context(request, membership, case),
             "info_region": info_region,
             "info_region_default": info_default,
             "info_region_json": json.dumps(info_region) if info_region else "",
@@ -349,6 +372,42 @@ def _info_attachment(m, case, attachment_id):
         case_document__item__code__in=form001.INFO_BLOCK_ITEMS, set_aside_at__isnull=True,
     )
     return attachment
+
+
+@require_POST
+@member_required
+def licence_reading_post(request, case_id, attachment_id):
+    """نتیجه خواندن گواهینامه انتاریو از مرورگر (JSON): فقط متن خام؛ تصویر به سرور نمی‌آید. سرور خودش تحلیل می‌کند."""
+    m = request.membership
+    case = _case(m, case_id)
+    try:
+        docs.case_documents(m, case)
+    except PermissionDenied:
+        raise Http404()
+    attachment = get_object_or_404(
+        DocumentAttachment.objects.select_related("case_document__item", "stored_file"),
+        pk=attachment_id, case_document__case=case, case_document__item__code__in=docs.LICENCE_ITEMS,
+        set_aside_at__isnull=True,
+    )
+    try:
+        body = json.loads(request.body.decode("utf-8") or "{}")
+        if not isinstance(body, dict):
+            raise ValueError
+    except (ValueError, UnicodeDecodeError):
+        return JsonResponse({"ok": False, "error": "درخواست نامعتبر است."}, status=400)
+    dry_run = bool(body.get("dry_run"))
+    try:
+        result, reading = docs.record_licence_reading(m, attachment, body.get("text"), meta=body, dry_run=dry_run)
+    except ValidationError as exc:
+        return JsonResponse({"ok": False, "error": " ".join(exc.messages)}, status=422)
+    except PermissionDenied as exc:
+        return JsonResponse({"ok": False, "error": str(exc)}, status=403)
+    if reading is not None and not body.get("quiet"):
+        if result.valid:
+            messages.success(request, "نشانی گواهینامه خوانده شد؛ به‌عنوان پیشنهاد در فرم آمده و تا تأیید ذخیره نمی‌شود. فقط اگر هنوز معتبر و به‌روز است تأیید کنید.")
+        else:
+            messages.warning(request, "نشانی گواهینامه با اطمینان کافی خوانده نشد؛ فیلدها خالی ماندند. دوباره تلاش کنید یا دستی وارد کنید.")
+    return JsonResponse({"ok": True, "valid": result.valid, "saved": reading is not None, "errors": result.errors})
 
 
 @member_required

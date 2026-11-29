@@ -8,6 +8,7 @@ urlpatterns = [
     path("cases/<uuid:case_id>/form001/review/", views.review, name="form001_review"),
     path("cases/<uuid:case_id>/form001/accept-reading/", views.accept_reading, name="form001_accept_reading"),
     path("cases/<uuid:case_id>/form001/reading/<int:attachment_id>/", views.reading_post, name="form001_reading"),
+    path("cases/<uuid:case_id>/form001/licence/<int:attachment_id>/", views.licence_reading_post, name="form001_licence_reading"),
     path("cases/<uuid:case_id>/form001/info-region/<int:attachment_id>/", views.info_region_image, name="form001_info_region"),
     path("cases/<uuid:case_id>/form001/info-region/<int:attachment_id>/set/", views.info_region_set, name="form001_info_region_set"),
     path("cases/<uuid:case_id>/form001/dismiss/", views.dismiss, name="form001_dismiss"),

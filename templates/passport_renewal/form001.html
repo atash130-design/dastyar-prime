@@ -190,6 +190,29 @@
       {% else %}<div class="empty">هنوز مدرکی افزوده نشده است.</div>{% endif %}
     </section>
 
+    {% if f1.licence %}
+    <section class="panel reader" data-licence-reader data-image-url="{{ f1.licence.image_url }}" data-post-url="{{ f1.licence.post_url }}"
+             data-static="{% static 'dastyar/ocr/' %}" data-csrf="{{ csrf_token }}" data-is-pdf="{% if f1.licence.is_pdf %}1{% else %}0{% endif %}">
+      <h2>خواندن نشانی گواهینامه انتاریو</h2>
+      <p class="muted">خواندن <strong>روی همین دستگاه</strong> انجام می‌شود؛ تصویر از این دستگاه بیرون نمی‌رود. نشانی، شهر، استان و کد پستی فقط به‌صورت پیشنهاد می‌آیند و بدون تأیید شما ذخیره نمی‌شوند. نشانی گواهینامه را فقط وقتی تأیید کنید که هنوز معتبر و به‌روز است؛ وگرنه دستی وارد کنید. شماره واحد فقط با برچسب واحد (Unit، Apt، Suite) یا علامت # جدا می‌شود.</p>
+      <div class="actions">
+        <button type="button" class="primary" data-reader-start>خواندن نشانی گواهینامه</button>
+        <button type="button" data-reader-cancel hidden>لغو</button>
+      </div>
+      <progress data-reader-progress hidden></progress>
+      <div class="reader-status" data-reader-status role="status" aria-live="polite"></div>
+      {% if f1.licence.last %}
+      <div class="muted reader-last">آخرین خواندن: {{ f1.licence.last.created_at|both_dates }} {{ f1.licence.last.created_at|clock }} —
+        {% if f1.licence.last.valid %}<span class="tag ok">نشانی خوانده شد</span>{% else %}<span class="tag warn">نشانی با اطمینان خوانده نشد</span>{% endif %}
+        {% if f1.licence.last.total_ms %}— {{ f1.licence.last.total_ms|floatformat:0|fa }} میلی‌ثانیه{% endif %}</div>
+      {% endif %}
+      {% if f1.licence.info and f1.licence.info.birth_date %}
+      <dl class="reader-info"><dt>تاریخ تولد روی گواهینامه (میلادی، فقط مرجع)</dt><dd>{{ f1.licence.info.birth_date|fa }}</dd></dl>
+      {% endif %}
+    </section>
+    <script src="{% static 'dastyar/licence-reader.js' %}" defer></script>
+    {% endif %}
+
     <section class="panel">
       <h2>تصویر مدرک اقامت در فرم</h2>
       <p class="muted">در قاب بزرگ سمت چپ فرم چاپ می‌شود. برای تابعیت و اقامت دائم اجباری است، مگر خالی‌ماندن قاب صریحاً تأیید شود. این تأیید، معافیت از مدرک اقامت اجباری نیست.</p>
