@@ -24,7 +24,11 @@ class E:
 
 
 class P:
+    _n = 0
+
     def __init__(self, amount, received_by, currency="CAD", voided=None):
+        P._n += 1
+        self.pk, self.paid_on = P._n, None
         self.amount, self.received_by, self.currency, self.voided_at = D(amount), received_by, currency, voided
 
 
@@ -49,37 +53,63 @@ class CalcTests(SimpleTestCase):
         pays = [P("100", "manager"), P("200", "manager", "USD")]
         self.assertEqual(calc.balances(rows, pays), {"CAD": D("65.00"), "USD": D("300.00")})
 
+    def row(self, entries, pays, percent, i=0):
+        r = calc.settlement(entries, pays, percent)
+        self.assertEqual(r["status"], "ready", r)
+        return r["rows"][i], r
+
     def test_responsible_received_manager_share_is_the_debt_of_the_responsible(self):
         rows = [E("office_fee", "100"), E("postage", "65")]
-        r = calc.settlement(rows, [P("165", "office_responsible")], D("60"))
-        self.assertEqual((r["status"], r["debtor"], r["creditor"], r["amount"]), ("ready", "office_responsible", "manager", D("40.00")))
-        self.assertEqual((r["share_responsible"], r["share_manager"]), (D("60.00"), D("40.00")))
+        row, r = self.row(rows, [P("165", "office_responsible")], D("60"))
+        self.assertEqual((row["debtor"], row["creditor"], row["amount"]), ("office_responsible", "manager", D("40.00")))
+        self.assertEqual((row["share_responsible"], row["share_manager"]), (D("60.00"), D("40.00")))
+        self.assertEqual(r["remaining"], D("0.00"))
 
     def test_manager_received_responsible_share_plus_postage_photo_fee_outside_is_the_debt_of_the_manager(self):
         rows = [E("office_fee", "100"), E("postage", "65"), E("photo", "20"), E("money_order_fee", "30"),
                 E("outside_service", "10"), E("money_order_principal", "500", "USD")]
-        r = calc.settlement(rows, [P("225", "manager")], D("60"))
-        self.assertEqual((r["debtor"], r["creditor"], r["amount"]), ("manager", "office_responsible", D("185.00")))  # 60+65+20+30+10
+        row, _ = self.row(rows, [P("225", "manager")], D("60"))
+        self.assertEqual((row["debtor"], row["creditor"], row["amount"]), ("manager", "office_responsible", D("185.00")))
 
     def test_usd_principal_is_never_part_of_the_settlement(self):
         base = [E("office_fee", "100"), E("postage", "65")]
-        with_principal = base + [E("money_order_principal", "999", "USD")]
-        a = calc.settlement(base, [P("165", "manager")], D("50"))
-        b = calc.settlement(with_principal, [P("165", "manager")], D("50"))
+        a, _ = self.row(base, [P("165", "manager")], D("50"))
+        b, _ = self.row(base + [E("money_order_principal", "999", "USD")], [P("165", "manager")], D("50"))
         self.assertEqual(a["amount"], b["amount"])
 
-    def test_no_number_without_percent_payment_or_with_unclear_payments(self):
+    def test_each_instalment_is_settled_on_the_amount_received_and_the_rest_stays_open(self):
+        rows = [E("office_fee", "100"), E("postage", "100")]  # مجموع ۲۰۰
+        pays = [P("50", "office_responsible"), P("150", "manager")]
+        r = calc.settlement(rows, pays, D("60"))
+        first, second = r["rows"]
+        # قسط اول ۲۵٪ مبلغ: سهم‌ها ۱۵ و ۱۰؛ مسئول دفتر گرفته ← بدهی او ۱۰
+        self.assertEqual((first["share_responsible"], first["share_manager"], first["amount"], first["debtor"]),
+                         (D("15.00"), D("10.00"), D("10.00"), "office_responsible"))
+        # قسط دوم ۷۵٪: سهم‌ها ۴۵ و ۳۰؛ مدیر گرفته ← بدهی او ۴۵ + ۷۵ (پست)
+        self.assertEqual((second["share_responsible"], second["amount"], second["debtor"]), (D("45.00"), D("120.00"), "manager"))
+        self.assertEqual(r["remaining"], D("0.00"))
+        # فقط قسط اول رسیده: باقی‌مانده باز است
+        partial = calc.settlement(rows, pays[:1], D("60"))
+        self.assertEqual((partial["status"], partial["remaining"]), ("ready", D("150.00")))
+
+    def test_instalment_rounding_sums_exactly_to_the_total(self):
+        rows = [E("office_fee", "100"), E("postage", "65")]
+        pays = [P("55", "office_responsible"), P("55", "office_responsible"), P("55", "office_responsible")]
+        r = calc.settlement(rows, pays, D("33.33"))
+        self.assertEqual(sum(x["share_responsible"] for x in r["rows"]), D("33.33"))
+        self.assertEqual(sum(x["share_manager"] for x in r["rows"]), D("66.67"))
+
+    def test_overpayment_is_flagged_and_the_excess_gets_no_share(self):
+        rows = [E("office_fee", "100")]
+        r = calc.settlement(rows, [P("150", "manager")], D("60"))
+        self.assertEqual((r["overpaid"], r["rows"][0]["share_responsible"]), (D("50.00"), D("60.00")))
+
+    def test_no_number_without_fee_percent_or_payment(self):
         rows = [E("office_fee", "100"), E("postage", "65")]
         self.assertEqual(calc.settlement(rows, [P("165", "manager")], None)["status"], "blocked")
         self.assertEqual(calc.settlement(rows, [], D("60"))["status"], "blocked")
         self.assertEqual(calc.settlement([E("postage", "65")], [P("65", "manager")], D("60"))["status"], "blocked")
-        for pays in ([P("100", "manager"), P("65", "office_responsible")], [P("100", "manager")], [P("200", "manager")]):
-            self.assertEqual(calc.settlement(rows, pays, D("60"))["status"], "blocked", pays)
-
-    def test_rounding_keeps_the_two_shares_summing_to_the_fee(self):
-        rows = [E("office_fee", "99.99")]
-        r = calc.settlement(rows, [P("99.99", "office_responsible")], D("33.33"))
-        self.assertEqual(r["share_responsible"] + r["share_manager"], D("99.99"))
+        self.assertEqual(calc.settlement(rows, [P("65", "manager", "USD")], D("60"))["status"], "blocked")
 
 
 class Base(TestCase):
@@ -176,19 +206,19 @@ class SettlementFlowTests(Base):
         fin.add_entry(self.resp, self.pk, "office_fee", "100")
         fin.add_entry(self.resp, self.pk, "postage", "65")
         fin.set_share_percent(self.mgr, self.pk, percent)
-        fin.add_payment(self.resp, self.pk, "165", "CAD", "cash", received_by)
+        return fin.add_payment(self.resp, self.pk, "165", "CAD", "cash", received_by)
 
     def test_end_to_end_numbers_and_the_three_topics_stay_separate(self):
         self.prepare()
         fin.add_entry(self.resp, self.pk, "money_order_principal", "500")
         s = fin.snapshot(self.resp, self.pk)
-        self.assertEqual(s["settlement"]["amount"], D("40.00"))
+        self.assertEqual(s["settlement"]["rows"][0]["amount"], D("40.00"))
         self.assertEqual(s["balances"], {"CAD": D("0.00"), "USD": D("500.00")})  # مانده مشتری جدا از تسویه
         self.assertEqual(s["totals"]["CAD"], D("165.00"))
 
     def test_marking_settled_then_changing_an_amount_removes_the_mark(self):
-        self.prepare()
-        fin.mark_settled(self.mgr, self.pk, True)
+        pay = self.prepare()
+        fin.mark_settled(self.mgr, self.pk, pay.pk, True)
         self.assertTrue(SettlementMark.objects.filter(case=self.case).exists())
         e = FinanceEntry.objects.get(case=self.case, kind="office_fee")
         fin.amend_entry(self.resp, self.pk, e.pk, "90", "تخفیف")
@@ -196,8 +226,26 @@ class SettlementFlowTests(Base):
 
     def test_cannot_mark_settled_when_not_final(self):
         fin.add_entry(self.resp, self.pk, "office_fee", "100")
-        with self.assertRaises(ValidationError):
-            fin.mark_settled(self.resp, self.pk, True)
+        pay = fin.add_payment(self.resp, self.pk, "50", "CAD", "cash", "manager")
+        with self.assertRaises(ValidationError):  # درصد هنوز ثبت نشده
+            fin.mark_settled(self.resp, self.pk, pay.pk, True)
+
+    def test_each_instalment_is_marked_separately(self):
+        fin.add_entry(self.resp, self.pk, "office_fee", "100")
+        fin.add_entry(self.resp, self.pk, "postage", "100")
+        fin.set_share_percent(self.mgr, self.pk, "60")
+        p1 = fin.add_payment(self.resp, self.pk, "50", "CAD", "cash", "office_responsible")
+        p2 = fin.add_payment(self.resp, self.pk, "150", "CAD", "etransfer", "manager")
+        fin.mark_settled(self.resp, self.pk, p1.pk, True)
+        s = fin.snapshot(self.resp, self.pk)["settlement"]
+        self.assertEqual([bool(r["mark"]) for r in s["rows"]], [True, False])
+        # اضافه‌شدن پرداخت بعدی علامت قسط قبلی را برنمی‌دارد و کهنه هم نمی‌کند
+        fin.add_payment(self.resp, self.pk, "10", "CAD", "cash", "manager")
+        s = fin.snapshot(self.resp, self.pk)["settlement"]
+        self.assertTrue(s["rows"][0]["mark"] and not s["rows"][0]["stale"])
+        self.assertEqual(s["overpaid"], D("10.00"))
+        fin.mark_settled(self.resp, self.pk, p1.pk, False)
+        self.assertFalse(SettlementMark.objects.exists())
 
     def test_payment_validation(self):
         for kwargs in ({"amount": "0"}, {"currency": "EUR"}, {"method": "cheque"}, {"received_by": "colleague"},
@@ -210,7 +258,7 @@ class SettlementFlowTests(Base):
         self.prepare()
         rows = fin.daily_rows(self.mgr)
         self.assertEqual([r["case"].pk for r in rows], [self.pk])
-        self.assertEqual(rows[0]["settlement"]["amount"], D("40.00"))
+        self.assertEqual(rows[0]["row"]["amount"], D("40.00"))
         self.assertEqual(fin.daily_rows(self.mgr, datetime.date(2001, 1, 1)), [])
         with self.assertRaises(PermissionDenied):
             fin.daily_rows(self.col)
@@ -266,7 +314,8 @@ class PagesTests(Base):
         fin.add_entry(self.resp, self.pk, "office_fee", "100")
         fin.set_share_percent(self.mgr, self.pk, "60")
         fin.add_payment(self.resp, self.pk, "100", "CAD", "cash", "office_responsible")
-        r = self.client.post(reverse("finance_settle", args=[self.pk]), {"settled": "1", "next": "https://evil.example/x"})
+        pay = CustomerPayment.objects.get()
+        r = self.client.post(reverse("finance_settle", args=[self.pk]), {"payment": pay.pk, "settled": "1", "next": "https://evil.example/x"})
         self.assertTrue(r["Location"].startswith("/"), r["Location"])
         self.assertTrue(SettlementMark.objects.exists())
 

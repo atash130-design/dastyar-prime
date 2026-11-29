@@ -53,9 +53,8 @@ def _guard_open(case):
 
 def _unmark(case, membership):
     """اگر تسویه علامت خورده بود و رقم عوض شد، علامت برداشته می‌شود تا بی‌صدا نماند."""
-    mark = SettlementMark.objects.filter(case=case).first()
-    if mark:
-        mark.delete()
+    if SettlementMark.objects.filter(case=case).exists():
+        SettlementMark.objects.filter(case=case).delete()
         log_action(membership, "finance.settlement_unmarked", case, reason="amounts_changed")
 
 
@@ -67,14 +66,17 @@ def snapshot(membership, case_id):
     share = CaseShare.objects.filter(case=case).first()
     percent = share.percent if share else None
     result = calc.settlement(entries, payments, percent)
-    mark = SettlementMark.objects.filter(case=case).first()
-    stale = bool(mark and result["status"] == "ready" and (mark.direction, mark.amount) != (result["direction"], result["amount"]))
+    marks = {m.payment_id: m for m in SettlementMark.objects.filter(case=case)}
+    for row in result["rows"]:
+        mark = marks.get(row["payment_id"])
+        row["mark"] = mark
+        row["stale"] = bool(mark and (mark.direction, mark.amount) != (row["direction"], row["amount"]))
     tariffs = case.service.definition.tariffs
     kinds_present = {e.kind for e in entries if e.is_active}
     return {
         "case": case, "entries": entries, "payments": payments, "share": share, "percent": percent,
         "totals": calc.totals(entries), "paid": calc.paid_totals(payments), "balances": calc.balances(entries, payments),
-        "settlement": result, "mark": mark, "mark_stale": stale, "tariffs": tariffs,
+        "settlement": result, "tariffs": tariffs,
         "reference_base": calc.reference_totals(tariffs, set()),
         "reference_full": calc.reference_totals(tariffs, {t["kind"] for t in tariffs if t["optional"]}),
         "addable_kinds": [k for k in EntryKind if k == EntryKind.OUTSIDE_SERVICE or k.value not in kinds_present],
@@ -163,7 +165,7 @@ def add_payment(membership, case_id, amount, currency, method, received_by, paid
             case=case, amount=value, currency=currency, method=method, received_by=received_by, paid_on=paid_on,
             note=note.strip()[:200], created_by=membership.user,
         )
-        _unmark(case, membership)
+        # پرداخت تازه علامت قسط‌های قبلی را برنمی‌دارد؛ هر قسط جدا حساب می‌شود
     log_action(membership, "finance.payment_added", case, currency=currency, amount=str(value), method=method,
                received_by=received_by)
     return payment
@@ -213,32 +215,33 @@ def last_office_percent(membership):
     return row.percent if row else None
 
 
-def mark_settled(membership, case_id, settled):
-    """ستون «تسویه شد؟» (بند ۸۵): فقط وقتی تسویه محاسبه شده است."""
+def mark_settled(membership, case_id, payment_id, settled):
+    """ستون «تسویه شد؟» (بند ۸۵) به‌ازای هر پرداخت رسیده: فقط وقتی سهم همان پرداخت محاسبه شده است."""
     case = _case(membership, case_id, edit=True)
     with transaction.atomic():
-        existing = SettlementMark.objects.select_for_update().filter(case=case).first()
+        payment = CustomerPayment.objects.select_for_update().get(pk=payment_id, case=case, voided_at__isnull=True)
+        existing = SettlementMark.objects.filter(payment=payment).first()
         if not settled:
             if existing:
                 existing.delete()
-                log_action(membership, "finance.settlement_unmarked", case, reason="manual")
+                log_action(membership, "finance.settlement_unmarked", case, reason="manual", payment=payment.pk)
             return None
-        snap = snapshot(membership, case_id)
-        res = snap["settlement"]
-        if res["status"] != "ready":
-            raise ValidationError("تسویه هنوز قطعی نیست: " + res["reason"])
+        res = snapshot(membership, case_id)["settlement"]
+        row = next((r for r in res["rows"] if r["payment_id"] == payment.pk), None)
+        if res["status"] != "ready" or row is None:
+            raise ValidationError("تسویه هنوز قطعی نیست: " + res.get("reason", "این پرداخت در محاسبه نیست."))
         if existing:
             existing.delete()
         mark = SettlementMark.objects.create(
-            case=case, direction=res["direction"], amount=res["amount"], settled_at=timezone.now(),
+            case=case, payment=payment, direction=row["direction"], amount=row["amount"], settled_at=timezone.now(),
             settled_by=membership.user,
         )
-    log_action(membership, "finance.settled", case, direction=mark.direction, amount=str(mark.amount))
+    log_action(membership, "finance.settled", case, payment=payment.pk, direction=mark.direction, amount=str(mark.amount))
     return mark
 
 
 def daily_rows(membership, day=None):
-    """ردیف‌های تسویه روزانه: پرونده‌هایی که در این روز پرداخت مشتری دارند (بند ۸۵)."""
+    """ردیف‌های تسویه روزانه: به‌ازای هر پرداختِ رسیده در این روز (بند ۸۵)."""
     require(membership, Permission.VIEW_FINANCE)
     from dastyar.cases.operations import visible_cases
 
@@ -248,7 +251,11 @@ def daily_rows(membership, day=None):
     rows = []
     for cid in case_ids:
         snap = snapshot(membership, cid)
-        rows.append({"case": snap["case"], "settlement": snap["settlement"], "mark": snap["mark"], "stale": snap["mark_stale"],
-                     "usd_principal": snap["totals"].get("USD")})
-    rows.sort(key=lambda r: r["case"].number)
+        res = snap["settlement"]
+        today_payments = {p.pk: p for p in snap["payments"] if p.paid_on == day and p.is_active}
+        for pid, payment in today_payments.items():
+            row = next((r for r in res["rows"] if r["payment_id"] == pid), None)
+            rows.append({"case": snap["case"], "payment": payment, "row": row, "reason": res.get("reason", ""),
+                         "usd": payment.currency == "USD"})
+    rows.sort(key=lambda r: (r["case"].number, r["payment"].pk))
     return rows

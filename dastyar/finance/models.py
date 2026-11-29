@@ -117,7 +117,9 @@ class CaseShare(models.Model):
 class SettlementMark(models.Model):
     """«تسویه شد؟» (بند ۸۵). مبلغ لحظه تسویه نگه داشته می‌شود تا تغییر بعدی بی‌صدا نماند."""
 
-    case = models.OneToOneField(Case, on_delete=models.PROTECT, related_name="settlement_mark")
+    case = models.ForeignKey(Case, on_delete=models.PROTECT, related_name="settlement_marks")
+    # تسویه به‌ازای هر پرداخت رسیده است (جواب CTO به سؤال ۱ قدم ۷)
+    payment = models.OneToOneField(CustomerPayment, on_delete=models.PROTECT, related_name="settlement_mark")
     direction = models.CharField(max_length=64)  # مثلاً "office_responsible>manager"
     amount = models.DecimalField(max_digits=12, decimal_places=2)
     settled_at = models.DateTimeField()

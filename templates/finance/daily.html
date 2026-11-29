@@ -7,23 +7,26 @@
   <form method="get" class="actions"><input type="date" name="day" value="{{ day.isoformat }}" aria-label="روز"><button type="submit">نمایش</button></form>
   <div class="table-wrap">
   <table>
-    <thead><tr><th>پرونده</th><th>تسویه</th><th>تسویه شد؟</th></tr></thead>
+    <thead><tr><th>پرونده</th><th>پرداخت</th><th>تسویه</th><th>تسویه شد؟</th></tr></thead>
     <tbody>
     {% for r in rows %}
       <tr>
         <td><a href="{% url 'case_detail' r.case.pk %}?tab=costs#finance"><bdi>{{ r.case.number|fa }}</bdi></a></td>
-        <td>{% if r.settlement.status == "ready" %}{% if r.settlement.debtor == "office_responsible" %}مسئول دفتر{% else %}مدیر{% endif %} ← {% if r.settlement.creditor == "office_responsible" %}مسئول دفتر{% else %}مدیر{% endif %}: {{ r.settlement.amount|money }} دلار کانادا
-          {% else %}<span class="muted">قطعی نیست: {{ r.settlement.reason }}</span>{% endif %}</td>
-        <td>{% if r.mark %}<span class="tag ok">تسویه شد</span>{% if r.stale %} <span class="tag warn">مبلغ عوض شده</span>{% endif %}{% else %}<span class="tag warn">نه</span>{% endif %}
-          {% if can_edit and r.settlement.status == "ready" %}
+        <td>{{ r.payment.amount|money }} {{ r.payment.get_currency_display }} — {{ r.payment.get_received_by_display }}</td>
+        <td>{% if r.row %}{% if r.row.debtor == "office_responsible" %}مسئول دفتر{% else %}مدیر{% endif %} ← {% if r.row.creditor == "office_responsible" %}مسئول دفتر{% else %}مدیر{% endif %}: {{ r.row.amount|money }} دلار کانادا
+          {% elif r.usd %}<span class="muted">مبلغ امانی دلار آمریکا؛ در تسویه نمی‌آید</span>
+          {% else %}<span class="muted">قطعی نیست: {{ r.reason }}</span>{% endif %}</td>
+        <td>{% if r.row %}{% if r.row.mark %}<span class="tag ok">تسویه شد</span>{% if r.row.stale %} <span class="tag warn">مبلغ عوض شده</span>{% endif %}{% else %}<span class="tag warn">نه</span>{% endif %}
+          {% if can_edit %}
           <form method="post" action="{% url 'finance_settle' r.case.pk %}" class="inline-form">{% csrf_token %}
+            <input type="hidden" name="payment" value="{{ r.payment.pk }}">
             <input type="hidden" name="next" value="{% url 'finance_daily' %}?day={{ day.isoformat }}">
-            {% if r.mark %}<input type="hidden" name="settled" value="0"><button class="small" type="submit">برداشتن</button>
+            {% if r.row.mark %}<input type="hidden" name="settled" value="0"><button class="small" type="submit">برداشتن</button>
             {% else %}<input type="hidden" name="settled" value="1"><button class="small primary" type="submit">تسویه شد</button>{% endif %}
-          </form>{% endif %}
+          </form>{% endif %}{% endif %}
         </td>
       </tr>
-    {% empty %}<tr><td colspan="3"><div class="empty">در این روز پرداختی ثبت نشده است.</div></td></tr>{% endfor %}
+    {% empty %}<tr><td colspan="4"><div class="empty">در این روز پرداختی ثبت نشده است.</div></td></tr>{% endfor %}
     </tbody>
   </table>
   </div>

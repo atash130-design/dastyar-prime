@@ -119,7 +119,11 @@ def share_set(request, case_id):
 @member_required
 def settle(request, case_id):
     settled = request.POST.get("settled") == "1"
-    _run(request, fin.mark_settled, request.membership, case_id, settled,
+    try:
+        payment_id = int(request.POST.get("payment", ""))
+    except ValueError:
+        raise Http404()
+    _run(request, fin.mark_settled, request.membership, case_id, payment_id, settled,
          success="تسویه علامت خورد." if settled else "علامت تسویه برداشته شد.")
     nxt = request.POST.get("next", "")
     if not nxt or not url_has_allowed_host_and_scheme(nxt, allowed_hosts={request.get_host()}) or not nxt.startswith("/"):

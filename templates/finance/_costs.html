@@ -116,20 +116,28 @@
   {% endif %}
   {% with s=fin.settlement %}
   {% if s.status == "ready" %}
-  <p>سهم مسئول دفتر از هزینه دفتر: <strong>{{ s.share_responsible|money }}</strong> — سهم مدیر: <strong>{{ s.share_manager|money }}</strong> دلار کانادا</p>
-  <p class="settle-result"><strong>{% if s.debtor == "office_responsible" %}مسئول دفتر{% else %}مدیر{% endif %}</strong> به <strong>{% if s.creditor == "office_responsible" %}مسئول دفتر{% else %}مدیر{% endif %}</strong>
-    {{ s.amount|money }} دلار کانادا بدهکار است.</p>
-  <p>
-    {% if fin.mark %}<span class="tag ok">تسویه شد</span>
-      {% if fin.mark_stale %}<span class="tag warn">بعد از تسویه مبلغ عوض شده است؛ دوباره بررسی کنید</span>{% endif %}
-    {% else %}<span class="tag warn">تسویه نشده</span>{% endif %}
-  </p>
-  {% if fin.can_edit %}
-  <form method="post" action="{% url 'finance_settle' case.pk %}" class="actions fin-form">{% csrf_token %}
-    {% if fin.mark %}<input type="hidden" name="settled" value="0"><button type="submit">برداشتن علامت تسویه</button>
-    {% else %}<input type="hidden" name="settled" value="1"><button type="submit" class="primary">تسویه شد</button>{% endif %}
-  </form>
-  {% endif %}
+  <p class="muted">تسویه به‌ازای هر پرداخت رسیده حساب می‌شود؛ سهم‌ها روی همان مبلغ رسیده است و باقی‌مانده باز می‌ماند تا پرداخت کامل شود (تقسیم تناسبی).</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>پرداخت</th><th>سهم مسئول دفتر از هزینه دفتر</th><th>سهم مدیر</th><th>بدهی</th><th>تسویه شد؟</th></tr></thead>
+    <tbody>
+    {% for r in s.rows %}
+      <tr>
+        <td>{{ r.paid|money }} دلار کانادا — {% if r.received_by == "manager" %}مدیر گرفت{% else %}مسئول دفتر گرفت{% endif %}</td>
+        <td>{{ r.share_responsible|money }}</td><td>{{ r.share_manager|money }}</td>
+        <td><strong>{% if r.debtor == "office_responsible" %}مسئول دفتر{% else %}مدیر{% endif %}</strong> به <strong>{% if r.creditor == "office_responsible" %}مسئول دفتر{% else %}مدیر{% endif %}</strong>: {{ r.amount|money }}</td>
+        <td>
+          {% if r.mark %}<span class="tag ok">تسویه شد</span>{% if r.stale %} <span class="tag warn">بعد از تسویه مبلغ عوض شده؛ دوباره بررسی کنید</span>{% endif %}{% else %}<span class="tag warn">تسویه نشده</span>{% endif %}
+          {% if fin.can_edit %}
+          <form method="post" action="{% url 'finance_settle' case.pk %}" class="inline-form">{% csrf_token %}<input type="hidden" name="payment" value="{{ r.payment_id }}">
+            {% if r.mark %}<input type="hidden" name="settled" value="0"><button type="submit" class="small">برداشتن</button>
+            {% else %}<input type="hidden" name="settled" value="1"><button type="submit" class="small primary">تسویه شد</button>{% endif %}
+          </form>{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <p>مجموع دلار کانادا: {{ s.due|money }} — رسیده: {{ s.paid|money }} — باقی‌مانده باز: <strong>{{ s.remaining|money }}</strong>{% if s.overpaid %} <span class="tag warn">بیش‌پرداخت {{ s.overpaid|money }}؛ سهم آن حساب نمی‌شود</span>{% endif %}</p>
   {% else %}
   <div class="field-note">تسویه قطعی نیست: {{ s.reason }}</div>
   {% endif %}
