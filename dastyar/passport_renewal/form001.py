@@ -240,6 +240,48 @@ CUSTOMER_SOURCES = {
 
 
 LATIN_NAME_TARGETS = ("first_en", "last_en")
+READING_SOURCE = "خواندن گذرنامه (MRZ، رقم‌های کنترل معتبر)"
+
+
+def reading_values(case):
+    """
+    مقدارهای قابل‌پیشنهاد از آخرین خواندن معتبر MRZ (cto-answers-9 و ۱۳): فقط وقتی هر پنج رقم کنترل درست باشد.
+    نام لاتین عیناً از ردیف اول؛ جنسیت از M/F؛ کد ملی فقط اگر شماره شخصی ۱۰ رقم و رقم کنترل کد ملی درست باشد.
+    تاریخ تولد MRZ میلادی است و هرگز به‌عنوان تاریخ شمسی فرم پیشنهاد نمی‌شود (بند ۳۹).
+    """
+    from dastyar.documents.operations import latest_valid_reading
+
+    reading = latest_valid_reading(case)
+    if reading is None:
+        return {}
+    d = reading.data
+    values = {}
+    if d.get("given_names") and d.get("surname"):
+        values["first_en"] = normalize("first_en", d["given_names"])
+        values["last_en"] = normalize("last_en", d["surname"])
+    if d.get("sex") in ("M", "F"):
+        values["gender"] = Gender.MALE.value if d["sex"] == "M" else Gender.FEMALE.value
+    personal = (d.get("personal_number") or "").strip()
+    if len(personal) == 10 and personal.isdigit() and is_valid_national_id(personal):
+        values["national_id"] = personal
+    return values
+
+
+def _apply_reading(case, data, out):
+    for key, value in reading_values(case).items():
+        existing, current = out.get(key), data.get(key) or ""
+        if not current:
+            if existing is None:
+                out[key] = {"value": value, "source": READING_SOURCE, "needs_review": False, "conflict": False,
+                            "from_reading": True}
+            elif existing["value"] != value:
+                existing["reading_alt"] = {"value": value, "source": READING_SOURCE}
+        elif current != value:
+            if existing is None:
+                out[key] = {"value": value, "source": READING_SOURCE, "needs_review": True, "conflict": True,
+                            "from_reading": True}
+            elif existing["value"] != value:
+                existing["reading_alt"] = {"value": value, "source": READING_SOURCE}
 
 # تصویر گذرنامه کنار فیلدها فقط بلوک اطلاعات را نشان می‌دهد، نه کل صفحه (docs/cto-answers-10.md).
 # تصویر کامل در پرونده می‌ماند و از خود مدرک باز می‌شود.
@@ -281,6 +323,7 @@ def suggest(case, data):
         elif current != source_value:
             # مقدار تأییدشده بدون اجازه جایگزین نمی‌شود؛ فقط اختلاف نمایش داده می‌شود (بند ۳۲).
             out[key] = {"value": source_value, "source": source_label, "needs_review": True, "conflict": True}
+    _apply_reading(case, data, out)
     if not data.get("issue_place") and data.get("birth_place"):
         out["issue_place"] = {
             "value": data["birth_place"], "source": "محل تولد (پیش‌فرض محل صدور؛ تأیید جداگانه لازم است)",

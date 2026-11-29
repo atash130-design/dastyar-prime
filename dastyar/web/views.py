@@ -57,6 +57,8 @@ ACTION_TITLES = {
     "documents.focus_region_cleared": "بازنشانی ناحیه بلوک اطلاعات تصویر",
     "form001.draft_saved": "ذخیره پیش‌نویس فرم ۰۰۱",
     "form001.suggestions_accepted": "تأیید پیشنهادهای فرم ۰۰۱",
+    "form001.reading_accepted": "اعمال مقدار خواندن گذرنامه",
+    "documents.mrz_read": "خواندن محلی MRZ گذرنامه",
     "form001.suggestion_dismissed": "رد پیشنهاد فرم ۰۰۱",
     "form001.value_confirmed": "تأیید مقدار پیشنهادی فرم ۰۰۱",
     "form001.blank_confirmed": "تأیید خالی‌ماندن فیلد فرم ۰۰۱",

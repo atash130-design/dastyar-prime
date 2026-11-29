@@ -4,7 +4,7 @@ import json
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.http import Http404, HttpResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.views.decorators.http import require_POST
@@ -180,6 +180,20 @@ def dismiss(request, case_id):
 
 @require_POST
 @member_required
+def accept_reading(request, case_id):
+    m = request.membership
+    case = _case(m, case_id)
+    try:
+        ops.accept_reading_values(m, case, request.POST.getlist("key"))
+    except (ValidationError, PermissionDenied) as exc:
+        _message_error(request, exc)
+    else:
+        messages.success(request, "مقدار خواندن گذرنامه اعمال شد؛ تأیید جداگانه مسئول دفتر لازم است.")
+    return _back(case, "form001")
+
+
+@require_POST
+@member_required
 def review(request, case_id):
     m = request.membership
     case = _case(m, case_id)
@@ -340,3 +354,39 @@ def info_region_set(request, case_id, attachment_id):
     return redirect(
         reverse("case_detail", args=[case.pk]) + f"?tab=profile&view={attachment.pk}#f1-viewer"
     )
+
+
+@require_POST
+@member_required
+def reading_post(request, case_id, attachment_id):
+    """
+    دریافت نتیجه خواندن MRZ از مرورگر (JSON). فقط دو ردیف متن خام؛ تصویر هرگز به سرور فرستاده نمی‌شود.
+    سرور خودش اعتبارسنجی می‌کند. dry_run: فقط اعتبارسنجی، بدون ذخیره (برای تلاش‌های متوالی OCR).
+    """
+    m = request.membership
+    case = _case(m, case_id)
+    attachment = _info_attachment(m, case, attachment_id)
+    try:
+        body = json.loads(request.body.decode("utf-8") or "{}")
+        if not isinstance(body, dict):
+            raise ValueError
+    except (ValueError, UnicodeDecodeError):
+        return JsonResponse({"ok": False, "error": "درخواست نامعتبر است."}, status=400)
+    dry_run = bool(body.get("dry_run"))
+    try:
+        result, reading = docs.record_mrz_reading(
+            m, attachment, body.get("line1"), body.get("line2"), meta=body, dry_run=dry_run,
+        )
+    except ValidationError as exc:
+        return JsonResponse({"ok": False, "error": " ".join(exc.messages)}, status=422)
+    except PermissionDenied as exc:
+        return JsonResponse({"ok": False, "error": str(exc)}, status=403)
+    if reading is not None:
+        if result.valid:
+            messages.success(request, "گذرنامه خوانده شد؛ مقدارهای خوانده‌شده به‌عنوان پیشنهاد در فرم آمده‌اند و تا تأیید ذخیره نمی‌شوند.")
+        else:
+            messages.warning(request, "گذرنامه با اطمینان کافی خوانده نشد؛ فیلدها خالی ماندند. دوباره تلاش کنید یا دستی وارد کنید.")
+    return JsonResponse({
+        "ok": True, "valid": result.valid, "saved": reading is not None, "errors": result.errors,
+        "checks": result.checks, "line1": result.line1, "line2": result.line2,
+    })

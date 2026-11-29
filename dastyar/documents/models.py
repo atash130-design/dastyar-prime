@@ -203,3 +203,35 @@ class DocumentAttachment(models.Model):
     @property
     def is_active(self):
         return self.set_aside_at is None
+
+
+class DocumentReading(models.Model):
+    """
+    نتیجه خواندن محلی یک مدرک (فعلاً MRZ گذرنامه). خواندن در مرورگر کاربر انجام می‌شود (cto-answers-13)؛
+    سرور فقط متن MRZ را می‌گیرد، خودش دوباره اعتبارسنجی می‌کند و نتیجه را نگه می‌دارد.
+    خواندن نامعتبر هرگز پیشنهادی نمی‌سازد؛ برای اندازه‌گیری میزان موفقیت نگه داشته می‌شود.
+    """
+
+    METHOD_OCR = "ocr"
+    METHOD_PDF_TEXT = "pdf_text"
+
+    case = models.ForeignKey(Case, on_delete=models.PROTECT, related_name="readings")
+    attachment = models.ForeignKey(DocumentAttachment, on_delete=models.PROTECT, related_name="readings")
+    kind = models.CharField(max_length=16, default="mrz")
+    valid = models.BooleanField()
+    data = models.JSONField()
+    method = models.CharField(max_length=16, choices=[(METHOD_OCR, "OCR"), (METHOD_PDF_TEXT, "متن PDF")], default=METHOD_OCR)
+    confidence = models.FloatField("اطمینان OCR (۰ تا ۱۰۰)", null=True, blank=True)
+    attempts = models.PositiveSmallIntegerField(default=1)
+    # اندازه‌گیری سرعت روی دستگاه‌های دفتر (cto-answers-13: اول اندازه‌گیری، بعد هدف)؛ میلی‌ثانیه
+    load_ms = models.PositiveIntegerField("بارگذاری موتور", null=True, blank=True)
+    recognize_ms = models.PositiveIntegerField("زمان خواندن", null=True, blank=True)
+    total_ms = models.PositiveIntegerField("کل زمان از کلیک تا نتیجه", null=True, blank=True)
+    client_info = models.CharField("مرورگر و سیستم", max_length=200, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "خواندن مدرک"
+        verbose_name_plural = "خواندن‌های مدرک"
+        ordering = ["-created_at"]

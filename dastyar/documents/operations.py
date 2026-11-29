@@ -285,6 +285,73 @@ def clear_focus_region(membership, attachment):
     return attachment
 
 
+# ---------- خواندن محلی مدرک (MRZ) ----------
+
+READING_ITEMS = ("passport_bio_page",)
+_MAX_LINE = 200
+_MAX_MS = 3_600_000
+
+
+def _bounded_int(value, hi=_MAX_MS):
+    try:
+        v = int(float(value))
+    except (TypeError, ValueError):
+        return None
+    return v if 0 <= v <= hi else None
+
+
+def record_mrz_reading(membership, attachment, line1, line2, meta=None, dry_run=False):
+    """
+    خروجی OCR مرورگر را می‌گیرد، خودش با رقم‌های کنترل اعتبارسنجی می‌کند و (اگر dry_run نباشد) ذخیره می‌کند.
+    به هیچ مقدار تحلیل‌شده سمت مرورگر اعتماد نمی‌شود؛ فقط دو ردیف متن خام.
+    """
+    from . import mrz
+    from .models import DocumentReading
+
+    case = attachment.case_document.case
+    _require_edit(membership, case)
+    if attachment.case_document.item.code not in READING_ITEMS or not attachment.is_active:
+        raise PermissionDenied("این مدرک خواندن MRZ ندارد.")
+    line1, line2 = (line1 or "")[:_MAX_LINE], (line2 or "")[:_MAX_LINE]
+    if not line1.strip() or not line2.strip():
+        raise ValidationError("دو ردیف MRZ لازم است.")
+    result = mrz.parse_td3(line1, line2)
+    if dry_run:
+        return result, None
+    meta = meta or {}
+    method = meta.get("method") if meta.get("method") in (DocumentReading.METHOD_OCR, DocumentReading.METHOD_PDF_TEXT) \
+        else DocumentReading.METHOD_OCR
+    try:
+        confidence = float(meta["confidence"]) if meta.get("confidence") not in (None, "") else None
+        confidence = confidence if confidence is None or 0 <= confidence <= 100 else None
+    except (TypeError, ValueError):
+        confidence = None
+    try:
+        attempts = max(1, min(int(meta.get("attempts") or 1), 50))
+    except (TypeError, ValueError):
+        attempts = 1
+    reading = DocumentReading.objects.create(
+        case=case, attachment=attachment, kind="mrz", valid=result.valid, data=result.to_dict(), method=method,
+        confidence=confidence, attempts=attempts, load_ms=_bounded_int(meta.get("load_ms")),
+        recognize_ms=_bounded_int(meta.get("recognize_ms")), total_ms=_bounded_int(meta.get("total_ms")),
+        client_info=str(meta.get("client_info") or "")[:200], created_by=membership.user,
+    )
+    # در سابقه فقط نتیجه ثبت می‌شود، نه متن MRZ
+    log_action(membership, "documents.mrz_read", case, attachment=attachment.pk, valid=result.valid, method=method,
+               total_ms=reading.total_ms)
+    return result, reading
+
+
+def latest_valid_reading(case):
+    """آخرین خواندن معتبر MRZ از گذرنامه‌ای که هنوز کنار گذاشته نشده."""
+    from .models import DocumentReading
+
+    return (
+        DocumentReading.objects.filter(case=case, kind="mrz", valid=True, attachment__set_aside_at__isnull=True)
+        .select_related("attachment").order_by("-created_at").first()
+    )
+
+
 # ---------- وضعیت و تأیید ----------
 
 

@@ -157,6 +157,27 @@ def accept_suggestions(membership, case, keys):
     return draft
 
 
+def accept_reading_values(membership, case, keys):
+    """تأیید مقدار خواندن گذرنامه، وقتی با مقدار دیگر (مثلاً نام واردشده) فرق دارد. جایگزینی با انتخاب صریح."""
+    _require_edit(membership, case)
+    with transaction.atomic():
+        draft = Form001Draft.objects.select_for_update().get_or_create(case=case)[0]
+        values = form001.reading_values(case)
+        applied = []
+        for key in keys:
+            if key in values:
+                setattr(draft, key, values[key])
+                applied.append(key)
+        if applied:
+            # مقدار جایگزین‌شده باید جداگانه توسط مسئول دفتر تأیید شود (مثل بقیه مقدارهای مغایر)
+            draft.needs_review = draft.needs_review + [k for k in applied if k not in draft.needs_review]
+            draft.confirmed_blank = [k for k in draft.confirmed_blank if k not in applied]
+            draft.updated_by = membership.user
+            draft.save()
+            log_action(membership, "form001.reading_accepted", case, fields=sorted(applied))
+    return draft
+
+
 def confirm_review(membership, case, key):
     """تأیید جداگانه مقدار پیشنهادی (مثل محل صدور یا مرز پیش‌فرض) توسط مسئول دفتر."""
     _require_approver(membership, case)
