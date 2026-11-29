@@ -54,6 +54,32 @@ def passport_with_mrz(lines=(L1, L2)):
     return buf.getvalue()
 
 
+def pdf_with_text_mrz():
+    """PDF با متن قابل‌استخراج MRZ (بدون نیاز به OCR)."""
+    from reportlab.pdfgen import canvas
+
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=(600, 420))
+    c.setFont("Courier-Bold", 11)
+    c.drawString(20, 380, "PASSPORT SPECIMEN - FICTIONAL")
+    c.drawString(20, 90, L1)
+    c.drawString(20, 70, L2)
+    c.save()
+    return buf.getvalue()
+
+
+def pdf_with_image_only_mrz():
+    """PDF که فقط تصویر صفحه است؛ متن ندارد و باید OCR شود."""
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfgen import canvas
+
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=(600, 420))
+    c.drawImage(ImageReader(io.BytesIO(passport_with_mrz())), 0, 0, width=600, height=420)
+    c.save()
+    return buf.getvalue()
+
+
 class ReaderInTheRealBrowserTests(StaticLiveServerTestCase):
     # بعد از هر آزمون جنگو جدول‌ها را خالی می‌کند، از جمله ردیف خدمت‌هایی که مهاجرت ساخته؛ این داده را برمی‌گرداند
     serialized_rollback = True
@@ -71,7 +97,7 @@ class ReaderInTheRealBrowserTests(StaticLiveServerTestCase):
         cls._override.disable()
         shutil.rmtree(cls._media, ignore_errors=True)
 
-    def run_scenario(self, scenario, image):
+    def run_scenario(self, scenario, image, filename="passport.jpg"):
         if shutil.which("node") is None:
             self.skipTest("node در دسترس نیست")
         office = f.office(title="دفتر آزمایش خواندن")
@@ -82,7 +108,7 @@ class ReaderInTheRealBrowserTests(StaticLiveServerTestCase):
         customer.save()
         case, _ = cases.open_case(member, customer, f.passport_service())
         att = docs.upload_document(member, case.documents.get(item__code="passport_bio_page"),
-                                   SimpleUploadedFile("passport.jpg", image))
+                                   SimpleUploadedFile(filename, image))
         env = dict(os.environ)
         env.update({
             "BASE": self.live_server_url, "USERNAME_": member.user.username, "PASSWORD_": PASSWORD, "SCENARIO": scenario,
@@ -173,3 +199,27 @@ class ReaderInTheRealBrowserTests(StaticLiveServerTestCase):
         case.refresh_from_db()
         self.assertEqual((case.form001.first_en, case.form001.last_en), ("", ""))
         self.assertFalse(case.office.action_logs.filter(action="form001.reading_accepted").exists())
+
+    def test_pdf_with_extractable_text_is_read_by_pdfjs_without_loading_the_ocr_engine(self):
+        out, case = self.run_scenario("ok", pdf_with_text_mrz(), filename="passport.pdf")
+        self.assertIn("✓ خوانده شد", out["status"], out["status"])
+        reading = DocumentReading.objects.get(case=case)
+        self.assertTrue(reading.valid)
+        self.assertEqual(reading.method, "pdf_text")
+        urls = " ".join(r["url"] for r in out["requests"])
+        self.assertIn("/static/dastyar/ocr/pdfjs/pdf.min.mjs", urls)
+        self.assertNotIn("traineddata", urls)  # متن PDF بود؛ موتور OCR لازم نشد
+        self.assertNotIn("tesseract-core", urls)
+        self.assert_only_the_app_was_contacted(out)
+        self.assertEqual(out["after"]["last_en"]["value"], "ERIKSSON")
+
+    def test_pdf_that_is_only_a_picture_is_rendered_by_pdfjs_and_read_by_ocr(self):
+        out, case = self.run_scenario("ok", pdf_with_image_only_mrz(), filename="passport.pdf")
+        self.assertIn("✓ خوانده شد", out["status"], out["status"])
+        reading = DocumentReading.objects.get(case=case)
+        self.assertTrue(reading.valid)
+        self.assertEqual(reading.method, "ocr")
+        urls = " ".join(r["url"] for r in out["requests"])
+        self.assertIn("/static/dastyar/ocr/pdfjs/pdf.min.mjs", urls)
+        self.assertIn("eng.traineddata.gz", urls)
+        self.assert_only_the_app_was_contacted(out)
