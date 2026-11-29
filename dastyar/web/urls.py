@@ -19,6 +19,7 @@ urlpatterns = [
     path("cases/<uuid:case_id>/files/<int:attachment_id>/action/", views.attachment_action, name="attachment_action"),
     path("cases/<uuid:case_id>/files/<int:attachment_id>/preview/", views.attachment_preview, name="attachment_preview"),
     path("cases/<uuid:case_id>/files/<int:attachment_id>/pages/<int:page>.png", views.attachment_page, name="attachment_page"),
+    path("cases/<uuid:case_id>/export/jpg/", views.export_jpg, name="export_jpg"),
     path("settings/", views.settings_view, name="settings"),
     path("help/", views.help_view, name="help"),
 ]

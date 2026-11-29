@@ -82,7 +82,7 @@
       </div>
       {% for a in d.active_attachments %}
       <div class="file">
-        <span class="name">{{ a.display_name|bidi }}{% if d.item.multi_page %} {% if a.page_approved_at %}<span class="tag ok">صفحه تأیید شد</span>{% else %}<span class="tag warn">صفحه تأییدنشده</span>{% endif %}{% endif %}</span>
+        <span class="name"><input type="checkbox" name="attachment" value="{{ a.pk }}" form="export-form" aria-label="انتخاب برای خروجی JPG: {{ a.display_name }}"> {{ a.display_name|bidi }}{% if d.item.multi_page %} {% if a.page_approved_at %}<span class="tag ok">صفحه تأیید شد</span>{% else %}<span class="tag warn">صفحه تأییدنشده</span>{% endif %}{% endif %}</span>
         <span class="inline-form">
           <a class="button small" href="{% url 'attachment_preview' case.pk a.pk %}">مشاهده</a>
           <a class="button small" href="{% url 'attachment_file' case.pk a.pk %}?download=1">دانلود</a>
@@ -138,6 +138,11 @@
     {% endfor %}
   </section>
   <aside>
+    <section class="panel">
+      <h2>خروجی JPG برای میخک</h2>
+      <p class="muted">مدارک را در فهرست تیک بزنید. هر صفحه یک JPG کمتر از ۳۰۰ کیلوبایت می‌شود و اصل مدرک دست‌نخورده می‌ماند.</p>
+      <form id="export-form" method="post" action="{% url 'export_jpg' case.pk %}">{% csrf_token %}<button type="submit" class="primary">دانلود JPG انتخاب‌شده‌ها</button></form>
+    </section>
     <section class="panel">
       <h2>شمارنده مدارک</h2>
       <p><span class="counter">{{ completion.received_required|fa }} از {{ completion.total_required|fa }}</span> دریافت‌شده</p>

@@ -58,6 +58,7 @@ ACTION_TITLES = {
     "documents.uploaded": "افزودن مدرک",
     "documents.reused": "استفاده مجدد از مدرک",
     "documents.set_aside": "کنار گذاشتن مدرک",
+    "documents.jpg_exported": "خروجی JPG برای میخک",
     "documents.restored": "بازگرداندن مدرک",
     "documents.page_approved": "تأیید صفحه",
     "documents.status_changed": "تغییر وضعیت مدرک",
@@ -516,6 +517,54 @@ def attachment_file(request, case_id, attachment_id):
     response = HttpResponse(data, content_type=stored.working_content_type)
     kind = "attachment" if request.GET.get("download") else "inline"
     response["Content-Disposition"] = _content_disposition(kind, attachment.display_name)
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
+@member_required
+def export_jpg(request, case_id):
+    """خروجی JPG (کمتر از ۳۰۰ کیلوبایت برای هر صفحه) از مدارک انتخاب‌شده؛ یک JPG یا ZIP از چند JPG."""
+    import io
+    import zipfile
+
+    from dastyar.documents import export
+
+    m = request.membership
+    case = _case_or_404(m, case_id)
+    docs.case_documents(m, case)  # بررسی مجوز مشاهده مدارک
+    ids = request.POST.getlist("attachment") or request.GET.getlist("attachment")
+    try:
+        ids = [int(i) for i in ids]
+    except ValueError:
+        raise Http404()
+    attachments = list(DocumentAttachment.objects.select_related("case_document__item", "stored_file")
+                       .filter(case_document__case=case, pk__in=ids, set_aside_at__isnull=True).order_by("pk"))
+    if not attachments:
+        messages.error(request, "مدرکی برای خروجی انتخاب نشده است.")
+        return _back(case, "documents")
+    files = []
+    try:
+        for a in attachments:
+            pages = export.pages_as_jpeg(a.stored_file)
+            for number, data in pages:
+                files.append((export.jpg_name(a.display_name, number, len(pages)), data))
+    except ValidationError as exc:
+        messages.error(request, _error_text(exc))
+        return _back(case, "documents")
+    log = __import__("dastyar.core.access", fromlist=["log_action"]).log_action
+    log(m, "documents.jpg_exported", case, files=len(files))
+    if len(files) == 1:
+        name, data = files[0]
+        response = HttpResponse(data, content_type="image/jpeg")
+        response["Content-Disposition"] = _content_disposition("attachment", name)
+    else:
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as zf:  # JPG از قبل فشرده است
+            for name, data in files:
+                zf.writestr(name, data)
+        response = HttpResponse(buf.getvalue(), content_type="application/zip")
+        response["Content-Disposition"] = _content_disposition("attachment", f"{case.number} - JPG.zip")
     response["X-Content-Type-Options"] = "nosniff"
     response["Cache-Control"] = "private, no-store"
     return response
