@@ -80,7 +80,7 @@ def _on_closed(sender, case, membership=None, **kwargs):
 
 
 def retry_archive(membership, case):
-    """تلاش دوباره برای پرونده بسته‌شده (فقط شعله و مدیر)؛ همان رکورد به‌روز می‌شود."""
+    """تلاش دوباره برای پرونده بسته‌شده (فقط مسئول دفتر و مدیر)؛ همان رکورد به‌روز می‌شود."""
     require(membership, Permission.APPROVE_STEPS) if membership.role == "office_responsible" else require(
         membership, Permission.VIEW_FINANCE)
     if case.office_id != membership.office_id:

@@ -54,7 +54,7 @@ def _office_querysets(office):
 
 
 def build_office_export(membership):
-    """ZIP دفتر عضو. فقط شعله و مدیر (دسترسی کامل به پرونده‌ها و مالی)."""
+    """ZIP دفتر عضو. فقط مسئول دفتر و مدیر (دسترسی کامل به پرونده‌ها و مالی)."""
     require(membership, Permission.VIEW_FINANCE)
     office = membership.office
     buf = io.BytesIO()
