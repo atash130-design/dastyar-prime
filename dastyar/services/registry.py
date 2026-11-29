@@ -53,6 +53,9 @@ class ServiceDefinition:
     suggested_documents: tuple = ()
     # پنل اختصاصی خدمت در زبانه «مشخصات و فرم»: callable(request, membership, case) -> (template, context)
     profile_panel: object = None
+    # تعرفه‌های مصوب خدمت (مرجع نمایش؛ هر خدمت مستقل از دیگری). هر آیتم: kind، title، amount، currency، optional.
+    # تغییر تعرفه مصوب بدون تأیید مجاز نیست؛ پس فقط در کد و با تأیید تغییر می‌کند.
+    tariffs: tuple = ()
 
 
 _REGISTRY = {}

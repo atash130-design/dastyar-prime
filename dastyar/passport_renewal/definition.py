@@ -47,4 +47,11 @@ DEFINITION = ServiceDefinition(
     protected_documents=PROTECTED_DOCUMENTS,
     suggested_documents=SUGGESTED_DOCUMENTS,
     profile_panel=_profile_panel,
+    # تعرفه‌های قطعی (معماری ۹.۱ و چک‌لیست ۵۱). مبلغ واقعی هزینه دفتر دستی وارد می‌شود (بند ۵۰).
+    tariffs=(
+        {"kind": "office_fee", "title": "هزینه دفتر گذرنامه", "amount": "100", "currency": "CAD", "optional": False},
+        {"kind": "postage", "title": "پست", "amount": "65", "currency": "CAD", "optional": False},
+        {"kind": "photo", "title": "خدمت عکس", "amount": "20", "currency": "CAD", "optional": True},
+        {"kind": "money_order_fee", "title": "کارمزد خدمت مانی‌اوردر", "amount": "30", "currency": "CAD", "optional": True},
+    ),
 )

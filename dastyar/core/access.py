@@ -18,6 +18,9 @@ class Permission:
     APPROVE_DATA = "approve_data"
     APPROVE_STEPS = "approve_steps"
     SET_SHARE_PERCENT = "set_share_percent"
+    # هزینه‌ها، پرداخت مشتری و تسویه: فقط مسئول دفتر و مدیر (معماری ۳.۱ و ۴.۳). همکار دسترسی مالی ندارد.
+    VIEW_FINANCE = "view_finance"
+    EDIT_FINANCE = "edit_finance"
 
 
 # ماتریس فصل ۳.۱ معماری. «محول‌شده» با ASSIGNED_ONLY مشخص می‌شود.
@@ -31,12 +34,16 @@ ROLE_PERMISSIONS = {
         Permission.VIEW_DOCUMENTS: FULL,
         Permission.APPROVE_DATA: FULL,
         Permission.APPROVE_STEPS: FULL,
+        Permission.VIEW_FINANCE: FULL,
+        Permission.EDIT_FINANCE: FULL,
     },
     Role.MANAGER: {
         Permission.VIEW_CASES: FULL,
         Permission.EDIT_CASES: FULL,
         Permission.VIEW_DOCUMENTS: FULL,
         Permission.SET_SHARE_PERCENT: FULL,
+        Permission.VIEW_FINANCE: FULL,
+        Permission.EDIT_FINANCE: FULL,
     },
     Role.COLLEAGUE: {
         Permission.VIEW_CASES: ASSIGNED_ONLY,
