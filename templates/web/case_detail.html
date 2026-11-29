@@ -67,8 +67,8 @@
     {% else %}<p>{{ case.note|default:"—"|linebreaksbr }}</p>{% endif %}
     <h3>مدارک ناقص</h3>
     {% if completion.missing %}<ul>{% for m in completion.missing %}<li>{{ m }}</li>{% endfor %}</ul>{% else %}<p class="muted">همه مدارک اجباری دریافت شده است.</p>{% endif %}
-    <p class="muted">پیگیری‌ها و موعدها در قدم ۸ ساخته می‌شوند.</p>
   </section>
+  {% include "fulfilment/_panel.html" %}
 </div>
 
 {% elif tab == "documents" %}

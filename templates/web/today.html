@@ -28,6 +28,15 @@
   {% endfor %}
 </section>
 
+<section class="panel" aria-label="پیگیری‌های امروز">
+  <h2>پیگیری‌های امروز و گذشته از موعد</h2>
+  {% for fu in due_followups %}
+  <div class="file"><span class="name"><a href="{% url 'case_detail' fu.case.pk %}#fulfilment"><bdi>{{ fu.case.number|fa }}</bdi></a> — {{ fu.title }}</span>
+    <span>{{ fu.due_date|shamsi }} {% if fu.due_date < today_date %}<span class="tag bad">گذشته از موعد</span>{% else %}<span class="tag warn">امروز</span>{% endif %}</span></div>
+  {% empty %}<div class="empty">پیگیری موعددار یا عقب‌افتاده‌ای نیست.</div>{% endfor %}
+  <p><a href="{% url 'followups' %}">همه پیگیری‌ها</a></p>
+</section>
+
 <div class="grid">
   <section class="panel">
     <h2>تکمیل مدارک</h2>

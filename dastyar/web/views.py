@@ -16,6 +16,7 @@ from django.db.models.functions import Concat
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from dastyar.cases import operations as cases
@@ -59,6 +60,14 @@ ACTION_TITLES = {
     "documents.reused": "استفاده مجدد از مدرک",
     "documents.set_aside": "کنار گذاشتن مدرک",
     "documents.jpg_exported": "خروجی JPG برای میخک",
+    "fulfilment.followup_reopened": "بازکردن دوباره پیگیری",
+    "fulfilment.followup_done": "انجام پیگیری",
+    "fulfilment.followup_added": "ثبت پیگیری",
+    "fulfilment.letter_saved": "ذخیره نامه رفع نقص",
+    "fulfilment.shipment_voided": "باطل کردن ارسال",
+    "fulfilment.shipment_recorded": "ثبت ارسال",
+    "fulfilment.receipt_updated": "اصلاح رسید یا کد رهگیری",
+    "fulfilment.receipt_saved": "ثبت میخک و ذخیره رسید",
     "documents.restored": "بازگرداندن مدرک",
     "documents.page_approved": "تأیید صفحه",
     "documents.status_changed": "تغییر وضعیت مدرک",
@@ -141,6 +150,9 @@ def today(request):
         "title": "میز کار امروز",
         "stats": stats,
         "services": _enabled_services(m.office),
+        "today_date": timezone.localdate(),
+        "due_followups": __import__("dastyar.fulfilment.operations", fromlist=["x"]).followups_for(m).filter(
+            due_date__lte=timezone.localdate()).order_by("due_date")[:8],
         "incomplete_cases": incomplete.order_by("-created_at")[:6],
         "recent_cases": visible.order_by("-created_at")[:8],
     })
@@ -331,6 +343,10 @@ def case_detail(request, case_id):
         ctx["colleagues"] = Membership.objects.filter(
             office=m.office, is_active=True, role=Role.COLLEAGUE
         ).exclude(pk__in=assigned_ids).select_related("user")
+    if tab == "summary":
+        from dastyar.fulfilment.views import panel_context
+
+        ctx["ful"] = panel_context(m, case)
     if tab == "documents":
         documents = list(docs.case_documents(m, case))
         for d in documents:

@@ -1,0 +1,92 @@
+{% load dastyar %}
+{% if ful %}
+<section class="panel" id="fulfilment">
+  <h2>ثبت میخک، ارسال و پیگیری</h2>
+  {% if ful.warnings %}
+  <div class="field-note"><strong>هشدار:</strong><ul>{% for w in ful.warnings %}<li>{{ w }}</li>{% endfor %}</ul></div>
+  {% endif %}
+
+  <h3>رسید و کد رهگیری میخک</h3>
+  <p class="muted">ثبت در میخک را خودتان انجام می‌دهید؛ اینجا فقط رسید و کد رهگیری ذخیره می‌شود. کد رهگیری به نام تکمیلی پرونده می‌آید و شماره اصلی عوض نمی‌شود. ذخیره رسید مرحله را عوض نمی‌کند.</p>
+  {% if ful.registration %}
+  <p>کد رهگیری: <strong class="ltr"><bdi>{{ ful.registration.tracking_code }}</bdi></strong> — ثبت‌شده در {{ ful.registration.registered_on|both_dates }} —
+    <a href="{% url 'fulfilment_receipt_file' case.pk %}" target="_blank" rel="noopener">مشاهده رسید</a></p>
+  {% endif %}
+  {% if ful.can_edit %}
+  <form method="post" enctype="multipart/form-data" action="{% url 'fulfilment_receipt_save' case.pk %}" class="actions fin-form">{% csrf_token %}
+    <input name="tracking_code" aria-label="کد رهگیری" placeholder="کد رهگیری" value="{{ ful.registration.tracking_code }}" required>
+    <input type="date" name="registered_on" value="{{ ful.today }}" max="{{ ful.today }}" aria-label="تاریخ ثبت">
+    <input type="file" name="receipt" aria-label="فایل رسید" accept="image/jpeg,image/png,image/webp,image/heic,.heic,application/pdf" {% if not ful.registration %}required{% endif %}>
+    <button type="submit" class="primary">{% if ful.registration %}اصلاح رسید یا کد{% else %}ذخیره رسید{% endif %}</button>
+  </form>
+  {% endif %}
+
+  <h3>ارسال با UPS</h3>
+  <p class="muted">ارسال بسته اولیه به واشنگتن و ارسال گذرنامه جدید به مشتری دو اقدام جدا هستند. «ارسال‌شده» فقط بعد از ثبت ارسال واقعی بسته اولیه، و «بسته‌شده» فقط بعد از ثبت ارسال گذرنامه جدید و تأیید مسئول دفتر ممکن است.</p>
+  <table>
+    <thead><tr><th>نوع</th><th>تاریخ</th><th>شماره رهگیری UPS</th><th></th></tr></thead>
+    <tbody>
+    {% for s in ful.shipments %}
+      <tr {% if s.voided_at %}class="muted"{% endif %}>
+        <td>{{ s.get_kind_display }}{% if s.speed %} — {{ s.get_speed_display }}{% endif %}{% if s.voided_at %} <span class="tag grey">باطل</span>{% endif %}</td>
+        <td>{{ s.shipped_on|both_dates }}</td><td class="ltr"><bdi>{{ s.tracking_number|default:"—" }}</bdi></td>
+        <td>{% if ful.can_edit and not s.voided_at %}<details><summary>باطل کردن</summary>
+          <form method="post" action="{% url 'fulfilment_shipment_void' case.pk s.pk %}" class="actions fin-form">{% csrf_token %}<input name="reason" placeholder="دلیل" required><button class="small danger" type="submit">باطل کردن</button></form></details>{% endif %}</td>
+      </tr>
+    {% empty %}<tr><td colspan="4"><div class="empty">هنوز ارسالی ثبت نشده است.</div></td></tr>{% endfor %}
+    </tbody>
+  </table>
+  {% if ful.can_edit %}
+  <form method="post" action="{% url 'fulfilment_shipment_add' case.pk %}" class="actions fin-form">{% csrf_token %}
+    <select name="kind" aria-label="نوع ارسال">
+      <option value="initial">{{ ful.kinds.INITIAL.label }}</option>
+      <option value="new_passport">{{ ful.kinds.NEW_PASSPORT.label }}</option>
+    </select>
+    <select name="speed" aria-label="عادی یا فوری (برای ارسال اولیه)"><option value="">عادی یا فوری؟</option><option value="normal">{{ ful.speeds.NORMAL.label }}</option><option value="urgent">{{ ful.speeds.URGENT.label }}</option></select>
+    <input name="tracking_number" aria-label="شماره رهگیری UPS" placeholder="شماره رهگیری UPS">
+    <input type="date" name="shipped_on" value="{{ ful.today }}" max="{{ ful.today }}" aria-label="تاریخ ارسال">
+    <button type="submit" class="primary">ثبت ارسال</button>
+  </form>
+  {% endif %}
+
+  <h3>نامه رفع نقص</h3>
+  {% for l in ful.letters %}
+  <p>{{ l.get_kind_display }} — {{ l.received_on|both_dates }}: {{ l.note }}{% if l.file %} — <a href="{% url 'fulfilment_letter_file' case.pk l.pk %}" target="_blank" rel="noopener">نامه</a>{% endif %}</p>
+  {% empty %}<p class="muted">نامه‌ای ثبت نشده است.</p>{% endfor %}
+  {% if ful.can_edit %}
+  <form method="post" enctype="multipart/form-data" action="{% url 'fulfilment_letter_add' case.pk %}" class="actions fin-form">{% csrf_token %}
+    <select name="kind" aria-label="نوع نامه" required><option value="">نوع نامه؟</option>{% for v, label in ful.letter_kinds.choices %}<option value="{{ v }}">{{ label }}</option>{% endfor %}</select>
+    <input type="date" name="received_on" value="{{ ful.today }}" max="{{ ful.today }}" aria-label="تاریخ دریافت">
+    <input name="note" aria-label="خلاصه نقص" placeholder="خلاصه نقص" required>
+    <input type="file" name="file" aria-label="فایل نامه (اختیاری)" accept="image/jpeg,image/png,image/webp,image/heic,.heic,application/pdf">
+    <button type="submit" class="primary">ذخیره نامه</button>
+  </form>
+  <p class="muted">با ذخیره نامه، پیگیری همان روز ساخته می‌شود.</p>
+  {% endif %}
+
+  <h3>پیگیری‌ها</h3>
+  <table>
+    <thead><tr><th>عنوان</th><th>مسئول</th><th>موعد</th><th></th></tr></thead>
+    <tbody>
+    {% for fu in ful.followups %}
+      <tr {% if fu.done_at %}class="muted"{% endif %}>
+        <td>{{ fu.title }}</td><td>{% if fu.assignee %}{{ fu.assignee.get_role_display }}{% else %}—{% endif %}</td>
+        <td>{{ fu.due_date|both_dates }}</td>
+        <td>{% if fu.done_at %}<span class="tag ok">انجام شد</span>{% endif %}
+          {% if ful.can_edit %}<form method="post" action="{% url 'fulfilment_followup_done' case.pk fu.pk %}" class="inline-form">{% csrf_token %}
+            {% if fu.done_at %}<input type="hidden" name="done" value="0"><button class="small" type="submit">بازکردن</button>{% else %}<input type="hidden" name="done" value="1"><button class="small primary" type="submit">انجام شد</button>{% endif %}
+          </form>{% endif %}</td>
+      </tr>
+    {% empty %}<tr><td colspan="4"><div class="empty">پیگیری‌ای نیست.</div></td></tr>{% endfor %}
+    </tbody>
+  </table>
+  {% if ful.can_edit %}
+  <form method="post" action="{% url 'fulfilment_followup_add' case.pk %}" class="actions fin-form">{% csrf_token %}
+    <input name="title" aria-label="عنوان" placeholder="عنوان پیگیری" required>
+    <select name="assignee" aria-label="مسئول"><option value="">مسئول؟</option>{% for a in ful.assignees %}<option value="{{ a.pk }}">{{ a.get_role_display }} {{ forloop.counter|fa }}</option>{% endfor %}</select>
+    <input type="date" name="due" aria-label="موعد" required>
+    <button type="submit" class="primary">ثبت پیگیری</button>
+  </form>
+  {% endif %}
+</section>
+{% endif %}

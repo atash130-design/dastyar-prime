@@ -163,6 +163,12 @@ def _create_stored_file(membership, customer, uploaded):
     raise ValidationError("ساخت شناسه یکتای فایل ممکن نشد؛ دوباره تلاش کنید.")
 
 
+def store_file(membership, case, uploaded):
+    """ذخیره فایل کمکی پرونده (رسید میخک، نامه رفع نقص) با همان بررسی نوع، حجم و نام یکتای مدارک."""
+    _require_edit(membership, case)
+    return _create_stored_file(membership, case.customer, uploaded)
+
+
 def _next_page(case_document):
     last = case_document.attachments.filter(set_aside_at__isnull=True).aggregate(p=Max("page_number"))["p"]
     return (last or 0) + 1

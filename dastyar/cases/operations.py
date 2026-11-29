@@ -155,6 +155,10 @@ def approve_status_change(membership, case, to_status):
         case = Case.objects.select_for_update().get(pk=case.pk)
         if to_status not in workflow.allowed_next(case.status):
             raise ValidationError(f"انتقال از «{case.status_title}» به این وضعیت مجاز نیست.")
+        guard = case.service.definition.status_guards.get(to_status)
+        problems = guard(case) if guard else []
+        if problems:
+            raise ValidationError(problems)
         StatusApproval.objects.create(
             case=case, from_status=case.status, to_status=to_status, approved_by=membership.user
         )

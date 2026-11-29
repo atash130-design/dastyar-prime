@@ -40,6 +40,12 @@ def _profile_panel(request, membership, case):
     return form001_panel(request, membership, case)
 
 
+def _guard(to_status):
+    from dastyar.fulfilment.operations import passport_status_guard
+
+    return passport_status_guard(to_status)
+
+
 DEFINITION = ServiceDefinition(
     code=SERVICE_CODE,
     title="تمدید گذرنامه بزرگسال",
@@ -48,6 +54,10 @@ DEFINITION = ServiceDefinition(
     suggested_documents=SUGGESTED_DOCUMENTS,
     profile_panel=_profile_panel,
     # تعرفه‌های قطعی (معماری ۹.۱ و چک‌لیست ۵۱). مبلغ واقعی هزینه دفتر دستی وارد می‌شود (بند ۵۰).
+    status_guards={
+        "sent": lambda case: _guard("sent")(case),
+        "closed": lambda case: _guard("closed")(case),
+    },
     tariffs=(
         {"kind": "office_fee", "title": "هزینه دفتر گذرنامه", "amount": "100", "currency": "CAD", "optional": False},
         {"kind": "postage", "title": "پست", "amount": "65", "currency": "CAD", "optional": False},

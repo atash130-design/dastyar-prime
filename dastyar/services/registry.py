@@ -56,6 +56,8 @@ class ServiceDefinition:
     # تعرفه‌های مصوب خدمت (مرجع نمایش؛ هر خدمت مستقل از دیگری). هر آیتم: kind، title، amount، currency، optional.
     # تغییر تعرفه مصوب بدون تأیید مجاز نیست؛ پس فقط در کد و با تأیید تغییر می‌کند.
     tariffs: tuple = ()
+    # شرط‌های ورود به یک وضعیت: {کد وضعیت: callable(case) -> فهرست متن خطا}. فقط شرطی که معماری گفته (مثلاً ارسال واقعی بسته).
+    status_guards: dict = field(default_factory=dict)
 
 
 _REGISTRY = {}
