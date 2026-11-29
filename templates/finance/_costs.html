@@ -31,12 +31,12 @@
         {% if fin.can_edit %}<td>
           {% if e.is_active %}
           <details><summary>اصلاح یا باطل کردن</summary>
-            <form method="post" action="{% url 'finance_entry_amend' case.pk e.pk %}" class="actions">{% csrf_token %}
+            <form method="post" action="{% url 'finance_entry_amend' case.pk e.pk %}" class="actions fin-form">{% csrf_token %}
               <input name="amount" inputmode="decimal" aria-label="مبلغ جدید" placeholder="مبلغ جدید" required style="width:8em">
               <input name="reason" aria-label="دلیل" placeholder="دلیل اصلاح" required>
               <button type="submit" class="small">اصلاح مبلغ</button>
             </form>
-            <form method="post" action="{% url 'finance_entry_void' case.pk e.pk %}" class="actions">{% csrf_token %}
+            <form method="post" action="{% url 'finance_entry_void' case.pk e.pk %}" class="actions fin-form">{% csrf_token %}
               <input name="reason" aria-label="دلیل" placeholder="دلیل باطل کردن" required>
               <button type="submit" class="small danger">باطل کردن</button>
             </form>
@@ -49,7 +49,7 @@
   </table>
   </div>
   {% if fin.can_edit %}
-  <form method="post" action="{% url 'finance_entry_add' case.pk %}" class="actions" aria-label="افزودن قلم مالی">{% csrf_token %}
+  <form method="post" action="{% url 'finance_entry_add' case.pk %}" class="actions fin-form" aria-label="افزودن قلم مالی">{% csrf_token %}
     <select name="kind" aria-label="نوع قلم" required>{% for k in fin.addable_kinds %}<option value="{{ k.value }}">{{ k.label }}</option>{% endfor %}</select>
     <input name="amount" inputmode="decimal" aria-label="مبلغ" placeholder="مبلغ" style="width:8em">
     <input name="note" aria-label="توضیح" placeholder="توضیح (برای خدمات خارج الزامی)">
@@ -77,7 +77,7 @@
         <td>{{ p.note }}{% if not p.is_active %} <span class="tag grey">باطل</span>{% endif %}</td>
         {% if fin.can_edit %}<td>{% if p.is_active %}
           <details><summary>باطل کردن</summary>
-            <form method="post" action="{% url 'finance_payment_void' case.pk p.pk %}" class="actions">{% csrf_token %}
+            <form method="post" action="{% url 'finance_payment_void' case.pk p.pk %}" class="actions fin-form">{% csrf_token %}
               <input name="reason" aria-label="دلیل" placeholder="دلیل" required><button type="submit" class="small danger">باطل کردن</button>
             </form></details>{% endif %}</td>{% endif %}
       </tr>
@@ -86,7 +86,7 @@
   </table>
   </div>
   {% if fin.can_edit %}
-  <form method="post" action="{% url 'finance_payment_add' case.pk %}" class="actions" aria-label="ثبت پرداخت مشتری">{% csrf_token %}
+  <form method="post" action="{% url 'finance_payment_add' case.pk %}" class="actions fin-form" aria-label="ثبت پرداخت مشتری">{% csrf_token %}
     <input name="amount" inputmode="decimal" aria-label="مبلغ" placeholder="مبلغ" required style="width:8em">
     <select name="currency" aria-label="ارز"><option value="CAD">دلار کانادا</option><option value="USD">دلار آمریکا</option></select>
     <select name="method" aria-label="روش پرداخت"><option value="cash">نقد</option><option value="etransfer">ای‌ترنسفر</option></select>
@@ -108,7 +108,7 @@
   <p class="muted">درصد سهم مسئول دفتر از هزینه واقعی دفتر را فقط مدیر ثبت می‌کند و پیش‌فرض ندارد. مبلغ امانی دلار آمریکا در تسویه نمی‌آید.</p>
   <p>درصد سهم مسئول دفتر: {% if fin.percent is None %}<span class="tag warn">ثبت نشده</span>{% else %}<strong>{{ fin.percent|percent }}</strong>{% endif %}</p>
   {% if fin.can_set_percent %}
-  <form method="post" action="{% url 'finance_share_set' case.pk %}" class="actions">{% csrf_token %}
+  <form method="post" action="{% url 'finance_share_set' case.pk %}" class="actions fin-form">{% csrf_token %}
     <input name="percent" inputmode="decimal" aria-label="درصد سهم مسئول دفتر" placeholder="درصد" style="width:8em">
     <button type="submit" class="primary">ثبت درصد</button>
     {% if fin.last_percent is not None %}<button type="submit" name="use_last" value="1" formnovalidate>استفاده از آخرین درصد ثبت‌شده دفتر ({{ fin.last_percent|percent }})</button>{% endif %}
@@ -125,7 +125,7 @@
     {% else %}<span class="tag warn">تسویه نشده</span>{% endif %}
   </p>
   {% if fin.can_edit %}
-  <form method="post" action="{% url 'finance_settle' case.pk %}" class="actions">{% csrf_token %}
+  <form method="post" action="{% url 'finance_settle' case.pk %}" class="actions fin-form">{% csrf_token %}
     {% if fin.mark %}<input type="hidden" name="settled" value="0"><button type="submit">برداشتن علامت تسویه</button>
     {% else %}<input type="hidden" name="settled" value="1"><button type="submit" class="primary">تسویه شد</button>{% endif %}
   </form>

@@ -284,3 +284,8 @@ input.is-suggested, input.is-suggested:focus { background: var(--cream); border-
 .reader-info dd { margin: 0; font-weight: 650; }
 .reading-alt { border-style: solid; }
 .field-note.is-ok { color: var(--ok); }
+
+/* فرم‌های مالی: کنترل‌ها کنار هم و در گوشی زیر هم */
+.fin-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.fin-form input, .fin-form select { width: auto; flex: 1 1 9em; min-width: 0; }
+.fin-form button { flex: 0 0 auto; }

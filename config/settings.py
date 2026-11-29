@@ -98,6 +98,8 @@ DATABASES = {
         "HOST": env("DASTYAR_DB_HOST", "localhost"),
         "PORT": env("DASTYAR_DB_PORT", "5432"),
         "ATOMIC_REQUESTS": True,
+        # بدون Kerberos/GSS: اتصال همزمان چند رشته (سرور زنده آزمون مرورگر) با آن گاهی در libpq خطای حافظه می‌داد
+        "OPTIONS": {"gssencmode": "disable"},
     }
 }
 
