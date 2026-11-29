@@ -2,6 +2,7 @@ from django.conf import settings
 from django.utils import timezone
 
 from dastyar.core import jalali
+from dastyar.core.access import Permission, scope_for
 from dastyar.core.models import DEFAULT_THEME
 
 
@@ -17,6 +18,7 @@ def app_context(request):
     return {
         "membership": membership,
         "theme": theme,
+        "can_view_finance": bool(membership and scope_for(membership, Permission.VIEW_FINANCE)),
         "can_create_cases": bool(membership and membership.has_full_office_access),
         "today_shamsi": jalali.jalali_text(today),
         "today_gregorian": today.strftime("%Y-%m-%d"),

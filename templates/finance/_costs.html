@@ -1,0 +1,138 @@
+{% load dastyar %}
+<section class="panel" id="finance">
+  <h2>هزینه‌ها، پرداخت مشتری و تسویه</h2>
+  {% if not fin %}
+  <div class="empty">دسترسی به بخش مالی برای نقش شما تعریف نشده است.</div>
+  {% else %}
+  <p class="muted">سه موضوع جدا هستند و با هم جمع نمی‌شوند: ۱) پرداخت و مانده‌حساب مشتری، ۲) تسویه دوطرفه مسئول دفتر و مدیر، ۳) مبلغ امانی دلار آمریکا. «خالی» با «صفر» فرق دارد: ردیف ثبت‌نشده یعنی هنوز وارد نشده است.</p>
+
+  <h3>تعرفه مصوب (مرجع)</h3>
+  <table>
+    <thead><tr><th>قلم</th><th>مبلغ (دلار کانادا)</th><th></th></tr></thead>
+    <tbody>
+    {% for t in fin.tariffs %}
+      <tr><td>{{ t.title }}</td><td>{{ t.amount|money }}</td><td class="muted">{% if t.optional %}اختیاری، فقط اگر مشتری بخواهد{% else %}{% if t.kind == "office_fee" %}مبلغ واقعی هر پرونده دستی وارد می‌شود (تخفیف‌ها فرق دارند){% else %}پایه{% endif %}{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="muted">جمع پایه: {{ fin.reference_base|money }} دلار کانادا؛ با هر دو خدمت اختیاری: {{ fin.reference_full|money }} دلار کانادا. مبلغ اصلی مانی‌اوردر دلار آمریکا و جداگانه است. مبلغ اضافه فوری هنوز تعیین نشده است.</p>
+
+  <h3>اقلام ثبت‌شده</h3>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>قلم</th><th>مبلغ</th><th>توضیح</th><th>اصلاح‌ها</th>{% if fin.can_edit %}<th></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for e in fin.entries %}
+      <tr {% if not e.is_active %}class="muted"{% endif %}>
+        <td>{{ e.get_kind_display }}{% if not e.is_active %} <span class="tag grey">باطل</span>{% endif %}</td>
+        <td><bdi>{{ e.amount|money }}</bdi> {{ e.get_currency_display }}</td>
+        <td>{{ e.note }}</td>
+        <td class="muted">{% for h in e.history %}{{ h.old|money }}{% if h.new %} ← {{ h.new|money }}{% else %} (باطل){% endif %} — {{ h.reason }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</td>
+        {% if fin.can_edit %}<td>
+          {% if e.is_active %}
+          <details><summary>اصلاح یا باطل کردن</summary>
+            <form method="post" action="{% url 'finance_entry_amend' case.pk e.pk %}" class="actions">{% csrf_token %}
+              <input name="amount" inputmode="decimal" aria-label="مبلغ جدید" placeholder="مبلغ جدید" required style="width:8em">
+              <input name="reason" aria-label="دلیل" placeholder="دلیل اصلاح" required>
+              <button type="submit" class="small">اصلاح مبلغ</button>
+            </form>
+            <form method="post" action="{% url 'finance_entry_void' case.pk e.pk %}" class="actions">{% csrf_token %}
+              <input name="reason" aria-label="دلیل" placeholder="دلیل باطل کردن" required>
+              <button type="submit" class="small danger">باطل کردن</button>
+            </form>
+          </details>
+          {% endif %}
+        </td>{% endif %}
+      </tr>
+    {% empty %}<tr><td colspan="5"><div class="empty">هنوز قلمی ثبت نشده است.</div></td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if fin.can_edit %}
+  <form method="post" action="{% url 'finance_entry_add' case.pk %}" class="actions" aria-label="افزودن قلم مالی">{% csrf_token %}
+    <select name="kind" aria-label="نوع قلم" required>{% for k in fin.addable_kinds %}<option value="{{ k.value }}">{{ k.label }}</option>{% endfor %}</select>
+    <input name="amount" inputmode="decimal" aria-label="مبلغ" placeholder="مبلغ" style="width:8em">
+    <input name="note" aria-label="توضیح" placeholder="توضیح (برای خدمات خارج الزامی)">
+    <button type="submit" class="primary">ثبت قلم</button>
+    <button type="submit" name="use_tariff" value="1" formnovalidate>ثبت با مبلغ تعرفه (پست، عکس، کارمزد مانی‌اوردر)</button>
+  </form>
+  {% endif %}
+
+  <h3>مجموع (هر ارز جدا)</h3>
+  <dl class="reader-info">
+    <dt>مجموع دلار کانادا</dt><dd>{% if "CAD" in fin.totals %}{{ fin.totals.CAD|money }}{% else %}—{% endif %}</dd>
+    <dt>مبلغ امانی دلار آمریکا (در جمع دلار کانادا نمی‌آید)</dt><dd>{% if "USD" in fin.totals %}{{ fin.totals.USD|money }}{% else %}—{% endif %}</dd>
+  </dl>
+
+  <h3>پرداخت مشتری</h3>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>تاریخ</th><th>مبلغ</th><th>روش</th><th>دریافت‌کننده</th><th>توضیح</th>{% if fin.can_edit %}<th></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for p in fin.payments %}
+      <tr {% if not p.is_active %}class="muted"{% endif %}>
+        <td class="ltr">{{ p.paid_on|both_dates }}</td>
+        <td><bdi>{{ p.amount|money }}</bdi> {{ p.get_currency_display }}</td>
+        <td>{{ p.get_method_display }}</td><td>{{ p.get_received_by_display }}</td>
+        <td>{{ p.note }}{% if not p.is_active %} <span class="tag grey">باطل</span>{% endif %}</td>
+        {% if fin.can_edit %}<td>{% if p.is_active %}
+          <details><summary>باطل کردن</summary>
+            <form method="post" action="{% url 'finance_payment_void' case.pk p.pk %}" class="actions">{% csrf_token %}
+              <input name="reason" aria-label="دلیل" placeholder="دلیل" required><button type="submit" class="small danger">باطل کردن</button>
+            </form></details>{% endif %}</td>{% endif %}
+      </tr>
+    {% empty %}<tr><td colspan="6"><div class="empty">پرداختی ثبت نشده است.</div></td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if fin.can_edit %}
+  <form method="post" action="{% url 'finance_payment_add' case.pk %}" class="actions" aria-label="ثبت پرداخت مشتری">{% csrf_token %}
+    <input name="amount" inputmode="decimal" aria-label="مبلغ" placeholder="مبلغ" required style="width:8em">
+    <select name="currency" aria-label="ارز"><option value="CAD">دلار کانادا</option><option value="USD">دلار آمریکا</option></select>
+    <select name="method" aria-label="روش پرداخت"><option value="cash">نقد</option><option value="etransfer">ای‌ترنسفر</option></select>
+    <select name="received_by" aria-label="دریافت‌کننده پول" required><option value="">دریافت‌کننده؟</option><option value="office_responsible">مسئول دفتر</option><option value="manager">مدیر</option></select>
+    <input type="date" name="paid_on" value="{{ fin.today }}" max="{{ fin.today }}" aria-label="تاریخ پرداخت">
+    <input name="note" aria-label="توضیح" placeholder="توضیح">
+    <button type="submit" class="primary">ثبت پرداخت</button>
+  </form>
+  {% endif %}
+  <h4>مانده‌حساب مشتری (هر ارز جدا)</h4>
+  <dl class="reader-info">
+    {% for cur, b in fin.balances.items %}
+    <dt>{% if cur == "CAD" %}دلار کانادا{% else %}دلار آمریکا{% endif %}</dt>
+    <dd>{{ b|money }} {% if b > 0 %}<span class="tag warn">مانده بدهی مشتری</span>{% elif b == 0 %}<span class="tag ok">تسویه‌شده</span>{% else %}<span class="tag warn">بیش‌پرداخت</span>{% endif %}</dd>
+    {% empty %}<dt>—</dt><dd class="muted">هنوز قلم یا پرداختی نیست.</dd>{% endfor %}
+  </dl>
+
+  <h3>تسویه دوطرفه مسئول دفتر و مدیر</h3>
+  <p class="muted">درصد سهم مسئول دفتر از هزینه واقعی دفتر را فقط مدیر ثبت می‌کند و پیش‌فرض ندارد. مبلغ امانی دلار آمریکا در تسویه نمی‌آید.</p>
+  <p>درصد سهم مسئول دفتر: {% if fin.percent is None %}<span class="tag warn">ثبت نشده</span>{% else %}<strong>{{ fin.percent|percent }}</strong>{% endif %}</p>
+  {% if fin.can_set_percent %}
+  <form method="post" action="{% url 'finance_share_set' case.pk %}" class="actions">{% csrf_token %}
+    <input name="percent" inputmode="decimal" aria-label="درصد سهم مسئول دفتر" placeholder="درصد" style="width:8em">
+    <button type="submit" class="primary">ثبت درصد</button>
+    {% if fin.last_percent is not None %}<button type="submit" name="use_last" value="1" formnovalidate>استفاده از آخرین درصد ثبت‌شده دفتر ({{ fin.last_percent|percent }})</button>{% endif %}
+  </form>
+  {% endif %}
+  {% with s=fin.settlement %}
+  {% if s.status == "ready" %}
+  <p>سهم مسئول دفتر از هزینه دفتر: <strong>{{ s.share_responsible|money }}</strong> — سهم مدیر: <strong>{{ s.share_manager|money }}</strong> دلار کانادا</p>
+  <p class="settle-result"><strong>{% if s.debtor == "office_responsible" %}مسئول دفتر{% else %}مدیر{% endif %}</strong> به <strong>{% if s.creditor == "office_responsible" %}مسئول دفتر{% else %}مدیر{% endif %}</strong>
+    {{ s.amount|money }} دلار کانادا بدهکار است.</p>
+  <p>
+    {% if fin.mark %}<span class="tag ok">تسویه شد</span>
+      {% if fin.mark_stale %}<span class="tag warn">بعد از تسویه مبلغ عوض شده است؛ دوباره بررسی کنید</span>{% endif %}
+    {% else %}<span class="tag warn">تسویه نشده</span>{% endif %}
+  </p>
+  {% if fin.can_edit %}
+  <form method="post" action="{% url 'finance_settle' case.pk %}" class="actions">{% csrf_token %}
+    {% if fin.mark %}<input type="hidden" name="settled" value="0"><button type="submit">برداشتن علامت تسویه</button>
+    {% else %}<input type="hidden" name="settled" value="1"><button type="submit" class="primary">تسویه شد</button>{% endif %}
+  </form>
+  {% endif %}
+  {% else %}
+  <div class="field-note">تسویه قطعی نیست: {{ s.reason }}</div>
+  {% endif %}
+  {% endwith %}
+  {% endif %}
+</section>

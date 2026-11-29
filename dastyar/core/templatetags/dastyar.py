@@ -66,3 +66,27 @@ def numeric_field(value, key):
     from dastyar.passport_renewal import form001
 
     return form001.display_value(key, value)
+
+
+@register.filter
+def money(value):
+    """مبلغ با جداکننده هزارگان و ارقام فارسی؛ اعشار فقط وقتی هست (چک‌لیست ۸۷). مقدار اصلی تغییر نمی‌کند."""
+    if value is None or value == "":
+        return ""
+    from decimal import Decimal
+
+    d = Decimal(value)
+    text = f"{d:,.2f}" if d != d.to_integral_value() else f"{d:,.0f}"
+    return digits.to_persian(text.replace(",", "٬").replace(".", "٫"))
+
+
+@register.filter
+def percent(value):
+    """درصد با علامت ٪ و ارقام فارسی."""
+    if value is None or value == "":
+        return ""
+    from decimal import Decimal
+
+    d = Decimal(value)
+    text = f"{d:.2f}" if d != d.to_integral_value() else f"{d:.0f}"
+    return digits.to_persian(text.replace(".", "٫")) + "٪"

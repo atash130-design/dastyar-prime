@@ -168,10 +168,7 @@
 {% if service_panel_template %}{% include service_panel_template %}{% endif %}
 
 {% elif tab == "costs" %}
-<section class="panel">
-  <h2>هزینه‌ها</h2>
-  <div class="empty">هزینه‌ها، پرداخت مشتری، تسویه دوطرفه و مبلغ امانی در قدم ۷ ساخته می‌شوند.</div>
-</section>
+{% include "finance/_costs.html" %}
 
 {% elif tab == "history" %}
 <section class="panel table-wrap">

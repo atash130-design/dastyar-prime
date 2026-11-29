@@ -47,6 +47,14 @@ ACTION_TITLES = {
     "case.status_changed": "تغییر مرحله با تأیید",
     "case.note_updated": "ویرایش یادداشت",
     "customer.updated": "اصلاح مشخصات مشتری",
+    "finance.entry_added": "ثبت قلم مالی",
+    "finance.entry_amended": "اصلاح مبلغ",
+    "finance.entry_voided": "باطل کردن قلم مالی",
+    "finance.payment_added": "ثبت پرداخت مشتری",
+    "finance.payment_voided": "باطل کردن پرداخت",
+    "finance.share_set": "ثبت درصد سهم",
+    "finance.settled": "علامت تسویه",
+    "finance.settlement_unmarked": "برداشتن علامت تسویه",
     "documents.uploaded": "افزودن مدرک",
     "documents.reused": "استفاده مجدد از مدرک",
     "documents.set_aside": "کنار گذاشتن مدرک",
@@ -348,6 +356,10 @@ def case_detail(request, case_id):
         if panel is not None:
             ctx["service_panel_template"], panel_ctx = panel(request, m, case)
             ctx.update(panel_ctx)
+    elif tab == "costs":
+        from dastyar.finance.views import costs_context
+
+        ctx["fin"] = costs_context(request, m, case)
     elif tab == "history":
         logs = ActionLog.objects.filter(
             office=m.office, target_type="Case", target_id=str(case.pk)
