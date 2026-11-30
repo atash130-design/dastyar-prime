@@ -295,3 +295,18 @@ class FormVersionGuardTests(Base):
         self.assertNotContains(page, "<bdi>TRK-12345")  # فقط مقدار فیلد ویرایش لاتین است
         sheet = self.client.get(reverse("print_page", args=[self.pk, "shipping"]))
         self.assertContains(sheet, "TRK-۱۲۳۴۵")
+
+
+class UpsNumberLatinTests(Base):
+    """جواب CTO دور ۱۶: شماره رهگیری UPS همیشه لاتین می‌ماند؛ کد رهگیری میخک (فقط رقم) فارسی نمایش داده می‌شود."""
+
+    def test_ups_number_is_stored_and_shown_in_latin(self):
+        self.receipt("12345")
+        ops.record_shipment(self.resp, self.pk, "initial", " 1z ۹۹۹ab٣ ", speed="normal")
+        self.assertEqual(Shipment.objects.get().tracking_number, "1Z999AB3")
+        self.client.force_login(self.resp.user)
+        page = self.client.get(reverse("case_detail", args=[self.pk]))
+        self.assertContains(page, "<bdi>1Z999AB3</bdi>")
+        self.assertContains(page, "<bdi>۱۲۳۴۵</bdi>")  # کد میخک فارسی
+        sheet = self.client.get(reverse("print_page", args=[self.pk, "shipping"]))
+        self.assertContains(sheet, "1Z999AB3")

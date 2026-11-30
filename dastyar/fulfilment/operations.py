@@ -102,7 +102,8 @@ def record_shipment(membership, case_id, kind, tracking_number, shipped_on=None,
     if kind not in ShipmentKind.values:
         raise ValidationError("نوع ارسال معتبر نیست.")
     shipped_on = _date(shipped_on or timezone.localdate(), "تاریخ ارسال")
-    number = (tracking_number or "").strip()[:64]
+    # شماره رهگیری UPS همیشه لاتین است (ذخیره و نمایش): ارقام فارسی و عربی به لاتین، بدون فاصله، حروف بزرگ (جواب CTO دور ۱۶)
+    number = "".join(to_latin(tracking_number or "").split()).upper()[:64]
     if kind == ShipmentKind.INITIAL:
         if not MikhakRegistration.objects.filter(case=case).exists():
             raise ValidationError("اول رسید و کد رهگیری میخک را ذخیره کنید؛ بعد بسته ارسال می‌شود.")
