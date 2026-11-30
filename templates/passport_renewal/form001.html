@@ -1,0 +1,314 @@
+{% load static dastyar %}
+{% with s=f1.status %}
+<section class="panel" id="form001">
+  <div class="doc-head">
+    <h2 style="border:0;margin:0;padding:0">پرسشنامه فرم ۰۰۱ <span class="tag grey">صفحه اول — قالب <bdi>{{ f1.template_label|fa }}</bdi></span></h2>
+    {% if s.complete %}<span class="tag ok">کامل</span>{% elif s.ready %}<span class="tag warn">آماده ذخیره، با فیلد خالی تأییدشده</span>{% else %}<span class="tag warn">ناقص</span>{% endif %}
+  </div>
+  <p class="muted">سه مرحله: آماده‌سازی و پیشنهاد ← بررسی ← تأیید و ذخیره. پیشنهادها هیچ پاسخ موجودی را تغییر نمی‌دهند و هیچ تیکی حدس زده نمی‌شود. پیش‌نمایش رسمی و چاپ در قدم بعد ساخته می‌شود.</p>
+
+  {% if s.errors %}<div class="notice error">{{ s.errors|length|fa }} فیلد نیاز به اصلاح دارد؛ پیام هر فیلد زیر همان فیلد آمده است.</div>{% endif %}
+  {% if f1.missing_labels %}<div class="notice">فیلدهای اجباری خالی: {{ f1.missing_labels|join:"، " }}</div>{% endif %}
+  {% if f1.review_labels %}<div class="notice">نیازمند تأیید جداگانه مسئول دفتر: {{ f1.review_labels|join:"، " }}</div>{% endif %}
+  {% if f1.blank_labels %}<div class="notice">خالی‌ماندن تأییدشده (معادل تکمیل نیست): {{ f1.blank_labels|join:"، " }}</div>{% endif %}
+  {% if s.image_problem %}<div class="notice">{{ s.image_problem }}</div>{% endif %}
+
+  {% if f1.can_edit and f1.has_suggestions %}
+  <div class="notice suggestion-banner">
+    <strong>{{ f1.pending_suggestions|fa }} پیشنهاد در انتظار تأیید شما</strong> —
+    فیلدهای خالی با مقدار پیشنهادی (خط‌چین و برچسب «پیشنهادی») پر شده‌اند. هیچ‌کدام تا تأیید ذخیره نمی‌شوند و روی فرم چاپ نمی‌شوند.
+    نام انگلیسی فقط از گذرنامه می‌آید و هرگز از برگردان نام فارسی ساخته نمی‌شود؛ بدون منبع، فیلد خالی می‌ماند.
+    <form method="post" action="{% url 'form001_accept' case.pk %}" class="actions">
+      {% csrf_token %}<input type="hidden" name="all" value="1">
+      <button class="primary" type="submit">تأیید همه پیشنهادها</button>
+      <span class="muted">پیشنهادهای مغایر با پاسخ موجود جدا نمایش داده می‌شوند و با این دکمه اعمال نمی‌شوند.</span>
+    </form>
+  </div>
+  {% endif %}
+</section>
+
+{# فرم‌های کمکی بیرون از پرسشنامه؛ دکمه‌ها با ویژگی form به آن‌ها وصل می‌شوند (فرم تودرتو مجاز نیست). #}
+<form id="f1-accept" method="post" action="{% url 'form001_accept' case.pk %}">{% csrf_token %}</form>
+<form id="f1-dismiss" method="post" action="{% url 'form001_dismiss' case.pk %}">{% csrf_token %}</form>
+<form id="f1-accept-reading" method="post" action="{% url 'form001_accept_reading' case.pk %}">{% csrf_token %}</form>
+<form id="f1-review" method="post" action="{% url 'form001_review' case.pk %}">{% csrf_token %}</form>
+<form id="f1-blank-on" method="post" action="{% url 'form001_blank' case.pk %}">{% csrf_token %}<input type="hidden" name="on" value="1"></form>
+<form id="f1-blank-off" method="post" action="{% url 'form001_blank' case.pk %}">{% csrf_token %}<input type="hidden" name="on" value="0"></form>
+
+<div class="grid form001-grid">
+  <form method="post" action="{% url 'form001_save' case.pk %}" id="f1-main" novalidate>
+    {% csrf_token %}
+    {% for section in f1.sections %}
+    <fieldset class="panel">
+      <legend><h2 style="margin:0">{{ section.title }}</h2></legend>
+      <p class="muted">{{ section.hint }}</p>
+      <div class="form-grid">
+      {% for row in section.rows %}
+        <div data-field="{{ row.spec.key }}" {% if not row.visible %}hidden{% endif %} class="{% if row.spec.long %}span-2{% endif %}">
+          <label for="f1-{{ row.spec.key }}">{{ row.spec.label }}{% if row.spec.required %} <span aria-hidden="true">*</span>{% endif %}
+          {% if row.prefill %}<span class="tag warn">پیشنهادی — تأییدنشده</span>{% endif %}
+          {% if row.needs_review %}<span class="tag warn">نیازمند تأیید</span>{% endif %}
+          {% if row.blank_confirmed %}<span class="tag grey">خالی تأییدشده</span>{% endif %}
+          {% if row.spec.key == "last_exit_border" %}
+            <select id="f1-last_exit_border" name="last_exit_border" {% if not f1.can_edit %}disabled{% endif %}>
+              <option value="">انتخاب کنید</option>
+              {% for group, items in f1.borders %}<optgroup label="{{ group }}">{% for b in items %}<option value="{{ b }}" {% if row.value == b %}selected{% endif %}>{{ b }}</option>{% endfor %}</optgroup>{% endfor %}
+              <option value="{{ f1.border_other }}" {% if row.value == f1.border_other %}selected{% endif %}>{{ f1.border_other }} (نوشتن دستی)</option>
+            </select>
+          {% elif row.spec.choices %}
+            <select id="f1-{{ row.spec.key }}" name="{{ row.spec.key }}" {% if not f1.can_edit %}disabled{% endif %}>
+              <option value="">انتخاب کنید</option>
+              {% for value, label in row.spec.choices %}<option value="{{ value }}" {% if row.value == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+          {% elif row.spec.long %}
+            <textarea id="f1-{{ row.spec.key }}" name="{{ row.spec.key }}" {% if not f1.can_edit %}readonly{% endif %}>{{ row.value }}</textarea>
+          {% else %}
+            <input id="f1-{{ row.spec.key }}" name="{{ row.spec.key }}" value="{% if row.prefill %}{{ row.prefill }}{% else %}{{ row.value }}{% endif %}"
+              class="{% if row.spec.ltr %}ltr {% endif %}{% if row.prefill %}is-suggested{% endif %}" {% if row.spec.ltr %}dir="ltr"{% endif %} {% if not f1.can_edit %}readonly{% endif %} autocomplete="off">
+            {% if row.prefill %}<input type="hidden" name="suggested__{{ row.spec.key }}" value="{{ row.suggested_raw }}">{% endif %}
+          {% endif %}
+          </label>
+          {% if row.spec.help %}<div class="muted field-help">{{ row.spec.help }}</div>{% endif %}
+          {% if row.error %}<ul class="errorlist"><li>{{ row.error }}</li></ul>{% elif row.missing %}<div class="field-note">اجباری و خالی</div>{% endif %}
+          {% if row.suggestion and f1.can_edit %}
+          <div class="suggestion">
+            {% if row.suggestion.conflict %}مقدار دیگر در {{ row.suggestion.source }}:
+            <bdi>{{ row.suggestion.value|numeric_field:row.spec.key }}</bdi>
+            <button class="small" form="f1-accept" name="key" value="{{ row.spec.key }}">جایگزین کن</button>
+            {% else %}منبع پیشنهاد: {{ row.suggestion.source }}
+            {% if row.prefill %}<button class="small primary" form="f1-accept" name="key" value="{{ row.spec.key }}">تأیید</button>{% else %}
+            <bdi>{{ row.suggestion.value|numeric_field:row.spec.key }}</bdi>
+            <button class="small" form="f1-accept" name="key" value="{{ row.spec.key }}">تأیید</button>{% endif %}
+            {% endif %}
+            <button class="small" form="f1-dismiss" name="key" value="{{ row.spec.key }}">رد</button>
+          </div>
+          {% endif %}
+          {% if row.suggestion.reading_alt and f1.can_edit %}
+          <div class="suggestion reading-alt">
+            با خواندن گذرنامه فرق دارد — خوانده‌شده: <bdi>{{ row.suggestion.reading_alt.value|numeric_field:row.spec.key }}</bdi>
+            <button class="small" form="f1-accept-reading" name="key" value="{{ row.spec.key }}">جایگزین کن</button>
+          </div>
+          {% endif %}
+          {% if row.spec.key == "birth_date" and f1.reader.birth_check %}
+          <div class="field-note {% if f1.reader.birth_check == 'match' %}is-ok{% endif %}">
+            {% if f1.reader.birth_check == 'match' %}✓ با تاریخ تولد خوانده‌شده از گذرنامه می‌خواند.{% else %}هشدار: با تاریخ تولد خوانده‌شده از گذرنامه ({{ f1.reader.info.birth|fa }}، میلادی) نمی‌خواند؛ بررسی کنید. مقداری عوض نشد.{% endif %}
+          </div>
+          {% endif %}
+          {% if f1.can_approve %}
+            {% if row.needs_review %}<button class="small" form="f1-review" name="key" value="{{ row.spec.key }}">تأیید این مقدار</button>{% endif %}
+            {% if row.spec.required and not row.value %}
+              {% if row.blank_confirmed %}<button class="small" form="f1-blank-off" name="key" value="{{ row.spec.key }}">لغو تأیید خالی‌ماندن</button>
+              {% else %}<button class="small" form="f1-blank-on" name="key" value="{{ row.spec.key }}">تأیید خالی‌ماندن</button>{% endif %}
+            {% endif %}
+          {% endif %}
+        </div>
+      {% endfor %}
+      </div>
+    </fieldset>
+    {% endfor %}
+    {% if f1.can_edit %}
+    <div class="actions sticky-actions">
+      <button class="primary" type="submit">ذخیره پیش‌نویس</button>
+      <span class="muted">فقط همین پرسشنامه ذخیره می‌شود؛ اصلاح یک فیلد بقیه را پاک نمی‌کند.</span>
+    </div>
+    {% endif %}
+  </form>
+
+  <aside class="form001-side">
+    <section class="panel">
+      <h2>مدرک در کنار پاسخ‌ها</h2>
+      {% if f1.attachments %}
+      <nav class="viewer-pick" aria-label="انتخاب مدرک">
+        {% for a in f1.attachments %}<a class="button small {% if f1.viewer.pk == a.pk %}primary{% endif %}" href="?tab=profile&view={{ a.pk }}#form001">{{ a.case_document.item.title }}{% if a.case_document.item.multi_page %} — {{ a.page_number|fa }}{% endif %}</a>{% endfor %}
+      </nav>
+      <div id="f1-viewer"></div>
+      {% if f1.info_region %}
+      <p class="muted">فقط <strong>بلوک اطلاعات</strong> گذرنامه نشان داده می‌شود (نه کل صفحه){% if f1.info_region_default %}؛ ناحیه پیش‌فرض است، اگر درست نیست «تنظیم ناحیه» را بزنید{% endif %}. تصویر کامل در پرونده می‌ماند.</p>
+      {% endif %}
+      <div class="zoom-viewer" data-zoom-viewer>
+        <div class="zoom-toolbar" role="toolbar" aria-label="بزرگ‌نمایی تصویر">
+          <button type="button" data-zoom="in" aria-label="زوم این (بزرگ‌تر)">+</button>
+          <button type="button" data-zoom="out" aria-label="زوم اوت (کوچک‌تر)">−</button>
+          <button type="button" data-zoom="fit" aria-label="اندازه اولیه">اندازه اولیه</button>
+          <span class="zoom-level" data-zoom-level aria-live="polite">۱۰۰٪</span>
+        </div>
+        <div class="zoom-stage" tabindex="0" aria-label="تصویر مدرک؛ با + و − بزرگ و کوچک کنید، با کشیدن جابه‌جا کنید">
+          {% if f1.info_region %}<img class="zoom-img" src="{% url 'form001_info_region' case.pk f1.viewer.pk %}" alt="بلوک اطلاعات {{ f1.viewer.case_document.item.title }}" draggable="false">
+          {% elif f1.viewer.stored_file.is_pdf %}<img class="zoom-img" src="{% url 'attachment_page' case.pk f1.viewer.pk 1 %}" alt="{{ f1.viewer.display_name }}" draggable="false">
+          {% else %}<img class="zoom-img" src="{% url 'attachment_file' case.pk f1.viewer.pk %}" alt="{{ f1.viewer.display_name }}" draggable="false">{% endif %}
+          <div class="zoom-hand" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-4 0v1"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
+            تصویر را با دست بکشید
+          </div>
+        </div>
+        <div class="muted zoom-hint">زوم این: دکمه + ، یا Ctrl + چرخ ماوس، یا دو انگشت. بعد از زوم این، تصویر را با دست بکشید تا بخش‌های دیگرش را ببینید. زوم اوت: به نمای کامل برمی‌گردد.</div>
+      </div>
+      <a class="muted" href="{% url 'attachment_preview' case.pk f1.viewer.pk %}">باز کردن تصویر کامل مدرک</a>
+      {% if f1.reader %}
+      <section class="reader" data-passport-reader data-image-url="{{ f1.reader.image_url }}" data-post-url="{{ f1.reader.post_url }}"
+               data-static="{% static 'dastyar/ocr/' %}" data-csrf="{{ csrf_token }}" data-is-pdf="{% if f1.reader.is_pdf %}1{% else %}0{% endif %}">
+        <h3>خواندن اطلاعات گذرنامه</h3>
+        <p class="muted">خواندن <strong>روی همین دستگاه</strong> انجام می‌شود؛ تصویر از این دستگاه بیرون نمی‌رود. فقط ردیف‌های MRZ خوانده می‌شود و فقط به‌صورت پیشنهاد می‌آید؛ بدون تأیید شما چیزی ذخیره نمی‌شود. اگر نخواند، فیلدها خالی می‌مانند.</p>
+        <div class="actions">
+          <button type="button" class="primary" data-reader-start>خواندن گذرنامه</button>
+          <button type="button" data-reader-cancel hidden>لغو</button>
+        </div>
+        <progress data-reader-progress hidden></progress>
+        <div class="reader-status" data-reader-status role="status" aria-live="polite"></div>
+        {% if f1.reader.last %}
+        <div class="muted reader-last">آخرین خواندن: {{ f1.reader.last.created_at|both_dates }} {{ f1.reader.last.created_at|clock }} —
+          {% if f1.reader.last.valid %}<span class="tag ok">معتبر</span>{% else %}<span class="tag warn">رقم‌های کنترل درست درنیامد</span>{% endif %}
+          {% if f1.reader.last.total_ms %}— {{ f1.reader.last.total_ms|floatformat:0|fa }} میلی‌ثانیه{% endif %}</div>
+        {% endif %}
+        {% if f1.reader.info %}
+        <dl class="reader-info">
+          <dt>شماره گذرنامه</dt><dd class="ltr"><bdi>{{ f1.reader.info.passport_number }}</bdi></dd>
+          <dt>کشور صادرکننده</dt><dd class="ltr"><bdi>{{ f1.reader.info.nationality }}</bdi></dd>
+          <dt>تاریخ تولد (میلادی، فقط مرجع)</dt><dd>{{ f1.reader.info.birth|fa }}</dd>
+          <dt>تاریخ انقضا (میلادی)</dt><dd>{{ f1.reader.info.expiry|fa }}</dd>
+        </dl>
+        {% endif %}
+      </section>
+      <script src="{% static 'dastyar/ocr-reader.js' %}" defer></script>
+      {% endif %}
+      {% if f1.info_region and f1.can_edit %}
+      <details class="region-editor" data-region-editor>
+        <summary>تنظیم ناحیه بلوک اطلاعات</summary>
+        <p class="muted">روی تصویر کامل بکشید تا ناحیه‌ی بلوک اطلاعات (نام، نام خانوادگی، نام پدر، کد ملی، شماره گذرنامه، تاریخ‌ها) مشخص شود. این فقط نمای کنار فیلدها را عوض می‌کند و به تصویر کامل دست نمی‌زند.</p>
+        <div class="region-stage" data-region-stage data-initial='{{ f1.info_region_json }}'>
+          <img src="{% if f1.viewer.stored_file.is_pdf %}{% url 'attachment_page' case.pk f1.viewer.pk 1 %}{% else %}{% url 'attachment_file' case.pk f1.viewer.pk %}{% endif %}" alt="تصویر کامل برای انتخاب ناحیه" draggable="false">
+          <div class="region-box" hidden></div>
+        </div>
+        <form method="post" action="{% url 'form001_info_region_set' case.pk f1.viewer.pk %}" class="actions">
+          {% csrf_token %}
+          <input type="hidden" name="x"><input type="hidden" name="y"><input type="hidden" name="w"><input type="hidden" name="h">
+          <button class="primary" type="submit" data-region-save disabled>ذخیره ناحیه</button>
+          <button type="submit" name="reset" value="1" formnovalidate>بازنشانی به پیش‌فرض</button>
+        </form>
+      </details>
+      {% endif %}
+      {% else %}<div class="empty">هنوز مدرکی افزوده نشده است.</div>{% endif %}
+    </section>
+
+    {% if f1.licence %}
+    <section class="panel reader" data-licence-reader data-image-url="{{ f1.licence.image_url }}" data-post-url="{{ f1.licence.post_url }}"
+             data-static="{% static 'dastyar/ocr/' %}" data-csrf="{{ csrf_token }}" data-is-pdf="{% if f1.licence.is_pdf %}1{% else %}0{% endif %}">
+      <h2>خواندن نشانی گواهینامه انتاریو</h2>
+      <p class="muted">خواندن <strong>روی همین دستگاه</strong> انجام می‌شود؛ تصویر از این دستگاه بیرون نمی‌رود. نشانی، شهر، استان و کد پستی فقط به‌صورت پیشنهاد می‌آیند و بدون تأیید شما ذخیره نمی‌شوند. نشانی گواهینامه را فقط وقتی تأیید کنید که هنوز معتبر و به‌روز است؛ وگرنه دستی وارد کنید. شماره واحد فقط با برچسب واحد (Unit، Apt، Suite) یا علامت # جدا می‌شود.</p>
+      <div class="actions">
+        <button type="button" class="primary" data-reader-start>خواندن نشانی گواهینامه</button>
+        <button type="button" data-reader-cancel hidden>لغو</button>
+      </div>
+      <progress data-reader-progress hidden></progress>
+      <div class="reader-status" data-reader-status role="status" aria-live="polite"></div>
+      {% if f1.licence.last %}
+      <div class="muted reader-last">آخرین خواندن: {{ f1.licence.last.created_at|both_dates }} {{ f1.licence.last.created_at|clock }} —
+        {% if f1.licence.last.valid %}<span class="tag ok">نشانی خوانده شد</span>{% else %}<span class="tag warn">نشانی با اطمینان خوانده نشد</span>{% endif %}
+        {% if f1.licence.last.total_ms %}— {{ f1.licence.last.total_ms|floatformat:0|fa }} میلی‌ثانیه{% endif %}</div>
+      {% endif %}
+      {% if f1.licence.info and f1.licence.info.birth_date %}
+      <dl class="reader-info"><dt>تاریخ تولد روی گواهینامه (میلادی، فقط مرجع)</dt><dd>{{ f1.licence.info.birth_date|fa }}</dd></dl>
+      {% endif %}
+    </section>
+    <script src="{% static 'dastyar/licence-reader.js' %}" defer></script>
+    {% endif %}
+
+    <section class="panel">
+      <h2>تصویر مدرک اقامت در فرم</h2>
+      <p class="muted">در قاب بزرگ سمت چپ فرم چاپ می‌شود. برای تابعیت و اقامت دائم اجباری است، مگر خالی‌ماندن قاب صریحاً تأیید شود. این تأیید، معافیت از مدرک اقامت اجباری نیست.</p>
+      {% if f1.draft.residence_image %}<p>انتخاب‌شده: {{ f1.draft.residence_image.display_name|bidi }}</p>
+      {% elif f1.draft.residence_image_omitted %}<p><span class="tag grey">خالی‌ماندن قاب تأیید شده</span></p>{% endif %}
+      {% if f1.can_edit %}
+      <form method="post" action="{% url 'form001_image' case.pk %}" class="actions">
+        {% csrf_token %}
+        {% if f1.image_choices %}
+        <label class="sr-only" for="f1-image">تصویر</label>
+        <select id="f1-image" name="attachment" style="width:auto">{% for a in f1.image_choices %}<option value="{{ a.pk }}" {% if f1.draft.residence_image_id == a.pk %}selected{% endif %}>{{ a.display_name }}</option>{% endfor %}</select>
+        <label class="sr-only" for="f1-crop">بخشی از تصویر</label>
+        <select id="f1-crop" name="crop" style="width:auto">{% for value, label in f1.crops %}<option value="{{ value }}" {% if f1.draft.residence_image_crop == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+        <button type="submit">انتخاب تصویر</button>
+        {% else %}<span class="muted">ابتدا مدرک اقامت را در زبانه مدارک بیفزایید.</span>{% endif %}
+        {% if f1.can_approve %}<button type="submit" name="omit" value="1" formnovalidate>تأیید خالی‌ماندن قاب</button>{% endif %}
+      </form>
+      {% endif %}
+    </section>
+
+    <section class="panel" id="versions">
+      <h2>تأیید و نسخه‌ها</h2>
+      {% if f1.can_approve %}
+      <form method="post" action="{% url 'form001_approve' case.pk %}">
+        {% csrf_token %}
+        <button class="primary" type="submit" {% if not s.ready %}disabled{% endif %}>تأیید و ذخیره نسخه جدید</button>
+      </form>
+      <p class="muted">{% if s.ready %}با ذخیره، نسخه قبلی با تاریخ و نام ذخیره‌کننده بایگانی می‌ماند. ذخیره فرم به‌تنهایی مجوز ثبت میخک نیست.{% else %}پیش از ذخیره، موارد فهرست‌شده بالای پرسشنامه را برطرف کنید.{% endif %}</p>
+      {% else %}<p class="muted">تأیید و ذخیره نسخه نهایی با مسئول دفتر است.</p>{% endif %}
+      {% for v in f1.versions %}
+      <details class="file" style="display:block">
+        <summary>نسخه {{ v.number|fa }} — {{ v.saved_at|both_dates }} — {{ v.saved_role }}</summary>
+        {% if v.pdf_file %}<div class="actions">
+          <a class="button small primary" href="{% url 'form001_version_pdf' case.pk v.number %}">دانلود PDF برای چاپ</a>
+          <a class="button small" href="{% url 'form001_version_pdf' case.pk v.number %}?inline=1" target="_blank" rel="noopener">باز کردن PDF</a>
+        </div>
+        <div class="preview-frame"><img loading="lazy" src="{% url 'form001_version_preview' case.pk v.number %}" alt="پیش‌نمایش نسخه {{ v.number|fa }}"></div>{% endif %}
+        <table>
+          {% for key, value in v.data.items %}{% if key in f1.labels %}<tr><th>{{ f1.labels|get_item:key }}</th><td><bdi>{{ value|numeric_field:key|default:"—" }}</bdi></td></tr>{% endif %}{% endfor %}
+        </table>
+        {% if v.confirmed_blank %}<p class="muted">خالی تأییدشده: {% for k in v.confirmed_blank %}{{ f1.labels|get_item:k }}{% if not forloop.last %}، {% endif %}{% endfor %}</p>{% endif %}
+      </details>
+      {% empty %}<p class="muted">هنوز نسخه‌ای ذخیره نشده است.</p>{% endfor %}
+    </section>
+  </aside>
+</div>
+
+<section class="panel" id="f1-preview">
+  <div class="doc-head">
+    <h2 style="border:0;margin:0;padding:0">پیش‌نمایش رسمی</h2>
+    <button type="button" id="f1-preview-refresh">به‌روزرسانی پیش‌نمایش</button>
+  </div>
+  <p class="muted">روی قالب رسمی چاپ ۲۰۲۲، کاغذ Letter با مقیاس ۱۰۰٪. پیش‌نمایش و PDF نسخه تأییدشده با یک تابع ساخته می‌شوند. محل امضا خالی می‌ماند. پیش از تأیید، پیش‌نویس را ذخیره کنید.</p>
+  <div id="f1-preview-error" class="notice error" hidden></div>
+  <div class="preview-frame"><img id="f1-preview-img" alt="پیش‌نمایش فرم ۰۰۱" hidden></div>
+</section>
+{% endwith %}
+<script src="{% static 'dastyar/zoomviewer.js' %}"></script>
+<script>
+(function () {
+  var img = document.getElementById('f1-preview-img');
+  var err = document.getElementById('f1-preview-error');
+  var btn = document.getElementById('f1-preview-refresh');
+  if (!img) return;
+  var url = "{% url 'form001_preview' case.pk %}";
+  function load() {
+    err.hidden = true;
+    btn.disabled = true;
+    fetch(url + '?t=' + Date.now(), { credentials: 'same-origin' }).then(function (r) {
+      if (r.ok) return r.blob().then(function (b) { img.src = URL.createObjectURL(b); img.hidden = false; });
+      return r.text().then(function (t) { img.hidden = true; err.textContent = 'پیش‌نمایش ساخته نشد: ' + (t.length < 300 ? t : 'خطای ناشناخته'); err.hidden = false; });
+    }).catch(function () { err.textContent = 'پیش‌نمایش بارگذاری نشد؛ دوباره تلاش کنید.'; err.hidden = false; })
+      .then(function () { btn.disabled = false; });
+  }
+  btn.addEventListener('click', load);
+  load();
+})();
+</script>
+<script>
+(function () {
+  var form = document.getElementById('f1-main');
+  if (!form) return;
+  var permanent = ['کارت اقامت دائم', 'تابعیت'];
+  function val(name) { var el = form.elements[name]; return el ? el.value : ''; }
+  function show(key, on) { var el = form.querySelector('[data-field="' + key + '"]'); if (el) el.hidden = !on; }
+  function apply() {
+    show('military', val('gender') === 'مرد');
+    show('residence_other', val('residence_type') === 'غیره');
+    show('residence_basis', permanent.indexOf(val('residence_type')) !== -1);
+    show('asylum_reason', val('asylum') === 'بله');
+    show('last_exit_border_other', val('last_exit_border') === '{{ f1.border_other|escapejs }}');
+  }
+  form.addEventListener('change', apply);
+  var dirty = false;
+  form.addEventListener('input', function () { dirty = true; });
+  form.addEventListener('submit', function () { dirty = false; });
+  window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+})();
+</script>

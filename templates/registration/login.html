@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% load static %}
+{% block title %}ورود{% endblock %}
+{% block body %}
+<div class="login">
+  <div class="brand">
+    <img src="{% static 'dastyar/img/icon.png' %}" alt="">
+    <div>دستیار من<small>مدارک، پرونده‌ها و پیگیری‌ها</small></div>
+  </div>
+  <div class="panel">
+    <h2>ورود به سامانه</h2>
+    {% if form.non_field_errors %}<div class="notice">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+    <form method="post">
+      {% csrf_token %}
+      <label>نام کاربری<input class="ltr" name="username" autocomplete="username" required autofocus value="{{ form.username.value|default:'' }}"></label>
+      <label>رمز عبور<input class="ltr" type="password" name="password" autocomplete="current-password" required></label>
+      <input type="hidden" name="next" value="{{ next }}">
+      <button class="primary" type="submit" style="width:100%">ورود</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

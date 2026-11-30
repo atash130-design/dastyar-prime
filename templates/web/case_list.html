@@ -1,0 +1,45 @@
+{% extends "base.html" %}{% load dastyar %}
+{% block content %}
+<div class="heading">
+  <div><h1>{{ title }}</h1><p class="muted">{% if search_mode %}جست‌وجو با نام، تلفن، شماره پرونده یا کد رهگیری.{% else %}پرونده‌های باز شما.{% endif %}</p></div>
+  {% if can_create_cases %}<a class="button primary" href="{% url 'case_new' %}">پرونده جدید</a>{% endif %}
+</div>
+<form class="panel" method="get">
+  <div class="filters">
+    <label>جست‌وجو<input name="q" value="{{ q }}" placeholder="نام، تلفن، شماره پرونده…"></label>
+    <label>خدمت<select name="service"><option value="">همه</option>{% for s in services %}<option value="{{ s.code }}" {% if filters.service == s.code %}selected{% endif %}>{{ s.title }}</option>{% endfor %}</select></label>
+    <label>مرحله<select name="status"><option value="">همه</option>{% for code, t in statuses %}<option value="{{ code }}" {% if filters.status == code %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
+    <label>سال تشکیل (میلادی)<input name="year" inputmode="numeric" class="ltr" value="{{ filters.year }}" placeholder="۲۰۲۶"></label>
+    {% if assignees %}
+    <label>مسئول<select name="assignee"><option value="">همه</option>{% for a in assignees %}<option value="{{ a.pk }}" {% if filters.assignee == a.pk|stringformat:"s" %}selected{% endif %}>{{ a.get_role_display }} {{ forloop.counter|fa }}</option>{% endfor %}</select></label>
+    {% else %}
+    <label>مرتب‌سازی<select name="sort"><option value="recent">جدیدترین</option><option value="name" {% if sort == 'name' %}selected{% endif %}>نام</option></select></label>
+    {% endif %}
+  </div>
+  <div class="actions">
+    <label class="check"><input type="checkbox" name="incomplete" value="1" {% if filters.incomplete %}checked{% endif %}> فقط پرونده‌های ناقص</label>
+    <label class="check"><input type="checkbox" name="open" value="1" {% if filters.open == '1' %}checked{% endif %}> فقط پرونده‌های باز</label>
+    {% if assignees %}<label class="check"><input type="checkbox" name="sort" value="name" {% if sort == 'name' %}checked{% endif %}> مرتب‌سازی بر اساس نام</label>{% endif %}
+    <button class="primary" type="submit">نمایش</button>
+  </div>
+</form>
+<section class="panel table-wrap">
+  <table>
+    <thead><tr><th>نام</th><th>شماره پرونده</th><th>خدمت</th><th>تاریخ تشکیل</th><th>تلفن</th><th>مرحله</th></tr></thead>
+    <tbody>
+    {% for c in cases %}
+      <tr>
+        <td><a href="{% url 'case_detail' c.pk %}">{{ c.customer.first_name_fa }} {{ c.customer.last_name_fa }}</a></td>
+        <td class="ltr"><bdi>{{ c.display_name|fa }}</bdi></td>
+        <td>{{ c.service.title }}</td>
+        <td>{{ c.created_at|both_dates }}</td>
+        <td class="ltr">{{ c.customer.phone_mobile|default:c.customer.phone_home }}</td>
+        <td><span class="tag {% if not c.is_open %}grey{% endif %}">{{ c.status_title }}</span></td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="6"><div class="empty">پرونده‌ای با این شرایط پیدا نشد.</div></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

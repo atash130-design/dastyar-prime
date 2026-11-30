@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.env
+staticfiles/
+private_media/
+.venv/
+/backups/

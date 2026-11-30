@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% load dastyar %}
+{% block content %}
+<section class="panel">
+  <h2>پیگیری‌ها</h2>
+  <p class="muted">اعلان فقط هنگام باز بودن اپ نشان داده می‌شود. موعدگذشته‌ها بالا و پررنگ‌اند. <a href="?{% if not show_done %}done=1{% endif %}">{% if show_done %}فقط بازها{% else %}نمایش انجام‌شده‌ها هم{% endif %}</a></p>
+  <table>
+    <thead><tr><th>پرونده</th><th>عنوان</th><th>مسئول</th><th>موعد</th><th></th></tr></thead>
+    <tbody>
+    {% for fu in rows %}
+      <tr {% if fu.done_at %}class="muted"{% endif %}>
+        <td><a href="{% url 'case_detail' fu.case.pk %}#fulfilment"><bdi>{{ fu.case.number|fa }}</bdi></a></td>
+        <td>{{ fu.title }}</td><td>{% if fu.assignee %}{{ fu.assignee.get_role_display }}{% else %}—{% endif %}</td>
+        <td>{{ fu.due_date|both_dates }} {% if not fu.done_at and fu.due_date < today %}<span class="tag bad">گذشته از موعد</span>{% elif not fu.done_at and fu.due_date == today %}<span class="tag warn">امروز</span>{% endif %}</td>
+        <td>{% if not fu.done_at %}<form method="post" action="{% url 'fulfilment_followup_done' fu.case.pk fu.pk %}" class="inline-form">{% csrf_token %}<input type="hidden" name="done" value="1"><input type="hidden" name="next" value="{% url 'followups' %}"><button class="small primary" type="submit">انجام شد</button></form>{% else %}<span class="tag ok">انجام شد</span>{% endif %}</td>
+      </tr>
+    {% empty %}<tr><td colspan="5"><div class="empty">پیگیری بازی نیست.</div></td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}
