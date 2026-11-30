@@ -4,7 +4,7 @@ psycopg[binary]==3.2.13
 reportlab==5.0.1
 pypdf==6.17.0
 pypdfium2==5.14.0
-Pillow==13.0.0.post1
+Pillow==13.0.0
 arabic-reshaper==3.1.0
 python-bidi==0.6.12
 # باز کردن HEIC برای تبدیل به JPG (Pillow به‌تنهایی HEIC را نمی‌خواند)
