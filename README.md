@@ -48,8 +48,10 @@ python manage.py runserver
 ## آزمون‌ها
 
 ```bash
-python manage.py test --noinput
+PGSSLMODE=disable python manage.py test --noinput
 ```
+
+`PGSSLMODE=disable` فقط برای آزمون روی پایگاه داده محلی است: بدون آن، در آزمون‌های مرورگر (سرور زنده چندرشته‌ای) گاهی کتابخانه libpq با خطای حافظه می‌افتاد. روی هاست واقعی ارتباط امن با پایگاه داده را خاموش نکنید.
 
 آزمون مرورگر واقعی (خواندن OCR، زوم) به Chromium و Playwright نیاز دارد و اگر نباشند رد می‌شود (skip). گزارش پذیرش: `docs/acceptance-report.md`.
 
