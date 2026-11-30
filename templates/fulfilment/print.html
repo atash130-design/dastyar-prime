@@ -49,7 +49,7 @@
 <table><tbody>{% for c in contents %}<tr><td style="width:2em"><span class="check"></span></td><td>{{ c }}</td></tr>{% endfor %}</tbody></table>
 <h2>اطلاعات</h2>
 <table><tbody>
-<tr><td>کد رهگیری میخک</td><td class="ltr"><bdi>{{ registration.tracking_code|default:"—" }}</bdi></td></tr>
+<tr><td>کد رهگیری میخک</td><td><bdi>{{ registration.tracking_code|fa|default:"—" }}</bdi></td></tr>
 {% for s in shipments %}<tr><td>{{ s.get_kind_display }}</td><td>{{ s.shipped_on|both_dates }} — <bdi class="ltr">{{ s.tracking_number|default:"—" }}</bdi></td></tr>{% endfor %}
 </tbody></table>
 {% elif kind == "label" %}

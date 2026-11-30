@@ -72,6 +72,8 @@ def walk_workflow(member, case, codes=None):
     from dastyar.fulfilment.models import Shipment
 
     for code in codes or case.workflow.codes()[1:]:
+        if code == "ready_mikhak":
+            confirmed_form_version(member, case)
         kind = {"sent": "initial", "closed": "new_passport"}.get(code)
         if kind and not Shipment.objects.filter(case=case, kind=kind, voided_at__isnull=True).exists():
             if kind == "new_passport" and not Shipment.objects.filter(case=case, kind="initial", voided_at__isnull=True).exists():
@@ -80,3 +82,12 @@ def walk_workflow(member, case, codes=None):
                                     speed="normal" if kind == "initial" else "", created_by=member.user)
         case = cases_ops.approve_status_change(member, case, code)
     return case
+
+
+def confirmed_form_version(member, case):
+    """نسخه تأییدشده فرم ۰۰۱ (شرط عبور از «آماده فرم ۰۰۱»)؛ مستقیم ساخته می‌شود."""
+    from dastyar.officialforms.models import FormVersion
+    from dastyar.passport_renewal.form001 import FORM_CODE
+
+    if not FormVersion.objects.filter(case=case, form_code=FORM_CODE).exists():
+        FormVersion.objects.create(case=case, form_code=FORM_CODE, template_label="test", number=1, data={}, saved_by=member.user)

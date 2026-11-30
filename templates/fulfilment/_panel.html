@@ -9,7 +9,7 @@
   <h3>رسید و کد رهگیری میخک</h3>
   <p class="muted">ثبت در میخک را خودتان انجام می‌دهید؛ اینجا فقط رسید و کد رهگیری ذخیره می‌شود. کد رهگیری به نام تکمیلی پرونده می‌آید و شماره اصلی عوض نمی‌شود. ذخیره رسید مرحله را عوض نمی‌کند.</p>
   {% if ful.registration %}
-  <p>کد رهگیری: <strong class="ltr"><bdi>{{ ful.registration.tracking_code }}</bdi></strong> — ثبت‌شده در {{ ful.registration.registered_on|both_dates }} —
+  <p>کد رهگیری: <strong><bdi>{{ ful.registration.tracking_code|fa }}</bdi></strong> — ثبت‌شده در {{ ful.registration.registered_on|both_dates }} —
     <a href="{% url 'fulfilment_receipt_file' case.pk %}" target="_blank" rel="noopener">مشاهده رسید</a></p>
   {% endif %}
   {% if ful.can_edit %}

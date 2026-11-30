@@ -37,6 +37,8 @@ class Base(TestCase):
 
     def advance(self, to):
         for s in STEPS[: STEPS.index(to) + 1]:
+            if s == "ready_mikhak":
+                f.confirmed_form_version(self.resp, self.case)
             self.case.refresh_from_db()
             if self.case.status != s:
                 cases.approve_status_change(self.resp, self.case, s)
@@ -265,3 +267,31 @@ class PrintTests(Base):
         self.assertContains(page, 'id="print-btn" disabled')
         self.assertContains(page, "data-print-img")
         self.assertEqual(self.client.get(reverse("print_page", args=[self.pk, "documents"]) + "?attachment=x").status_code, 404)
+
+
+class FormVersionGuardTests(Base):
+    """جواب CTO دور ۱۵ مورد ۱۹: نسخه تأییدشده فرم ۰۰۱ شرط عبور از «آماده فرم ۰۰۱» است، نه پیش‌نویس."""
+
+    def test_leaving_ready_form_001_needs_a_confirmed_version_not_just_a_draft(self):
+        from dastyar.passport_renewal.models import Form001Draft
+
+        for code in ("awaiting_documents", "documents_complete", "ready_form_001"):
+            cases.approve_status_change(self.resp, self.case, code)
+            self.case.refresh_from_db()
+        Form001Draft.objects.update_or_create(case=self.case, defaults={"first_en": "ANNA"})
+        with self.assertRaises(ValidationError) as e:
+            cases.approve_status_change(self.resp, self.case, "ready_mikhak")
+        self.assertIn("نسخه تأییدشده", str(e.exception))
+        self.case.refresh_from_db()
+        self.assertEqual(self.case.status, "ready_form_001")  # پیش‌نویس وضعیت را عوض نکرد
+        f.confirmed_form_version(self.resp, self.case)
+        cases.approve_status_change(self.resp, self.case, "ready_mikhak")
+
+    def test_tracking_code_and_case_number_are_shown_with_persian_digits(self):
+        self.receipt("TRK-12345")
+        self.client.force_login(self.resp.user)
+        page = self.client.get(reverse("case_detail", args=[self.pk]))
+        self.assertContains(page, "TRK-۱۲۳۴۵")
+        self.assertNotContains(page, "<bdi>TRK-12345")  # فقط مقدار فیلد ویرایش لاتین است
+        sheet = self.client.get(reverse("print_page", args=[self.pk, "shipping"]))
+        self.assertContains(sheet, "TRK-۱۲۳۴۵")

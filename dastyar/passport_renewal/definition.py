@@ -40,6 +40,17 @@ def _profile_panel(request, membership, case):
     return form001_panel(request, membership, case)
 
 
+def _form_guard(case):
+    """نسخه تأییدشده فرم ۰۰۱ شرط عبور از «آماده فرم ۰۰۱» است؛ ذخیره پیش‌نویس کافی نیست (جواب CTO دور ۱۵، مورد ۱۹)."""
+    from dastyar.officialforms.models import FormVersion
+
+    from .form001 import FORM_CODE
+
+    if FormVersion.objects.filter(case=case, form_code=FORM_CODE).exists():
+        return []
+    return ["برای عبور از «آماده فرم ۰۰۱» باید نسخه تأییدشده فرم ۰۰۱ داشته باشید؛ ذخیره پیش‌نویس کافی نیست."]
+
+
 def _guard(to_status):
     from dastyar.fulfilment.operations import passport_status_guard
 
@@ -55,6 +66,7 @@ DEFINITION = ServiceDefinition(
     profile_panel=_profile_panel,
     # تعرفه‌های قطعی (معماری ۹.۱ و چک‌لیست ۵۱). مبلغ واقعی هزینه دفتر دستی وارد می‌شود (بند ۵۰).
     status_guards={
+        "ready_mikhak": lambda case: _form_guard(case),
         "sent": lambda case: _guard("sent")(case),
         "closed": lambda case: _guard("closed")(case),
     },
