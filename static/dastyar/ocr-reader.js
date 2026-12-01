@@ -180,36 +180,23 @@
   }
 
   // ---------- موتور ----------
+  // پیش‌بررسی فایل‌ها، مهلت زمانی و خطای روشن در ocr-engine.js (گزارش آزمون دفتر ۱ دسامبر)
   function ensureWorker() {
     if (worker) return Promise.resolve(worker);
     var t0 = performance.now();
-    var first = !window.Tesseract;
-    return (first ? loadScript(staticBase + 'tesseract.min.js') : Promise.resolve()).then(function () {
-      stage('بارگذاری موتور خواندن از خود اپ (بار اول حدود ۷ مگابایت؛ بعد در این مرورگر نگه داشته می‌شود)');
-      return window.Tesseract.createWorker('eng', 1, {
-        // هر سه مسیر صریحاً به خود اپ؛ پیش‌فرض Tesseract.js CDN است و نباید استفاده شود
-        workerPath: staticBase + 'worker.min.js',
-        corePath: staticBase + 'core',
-        langPath: staticBase + 'lang',
-        gzip: true,
-        logger: function (m) {
-          if (typeof m.progress === 'number') progress(m.progress);
-          if (m.status) stage(m.status === 'recognizing text' ? 'خواندن متن' : 'آماده‌سازی موتور');
-        },
-      });
-    }).then(function (w) {
-      worker = w;
-      return worker.setParameters({
+    return window.DastyarOcr.createWorker(staticBase, {
+      lang: 'eng',
+      onStage: function (t) { stage(t); },
+      onProgress: progress,
+      params: {
         tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<',
         tessedit_pageseg_mode: '6',
         preserve_interword_spaces: '0',
-      });
-    }).then(function () {
+      },
+    }).then(function (w) {
+      worker = w;
       loadMs = Math.round(performance.now() - t0);
       return worker;
-    }).catch(function (e) {
-      worker = null;
-      throw new Error('موتور خواندن آماده نشد: ' + (e && e.message ? e.message : e));
     });
   }
 
@@ -239,7 +226,7 @@
 
     var source = null;
     var prepare = isPdf
-      ? pdfPage().then(function (page) {
+      ? window.DastyarOcr.withTimeout(pdfPage(), 60000, 'pdf').then(function (page) {
           stage('خواندن متن داخل PDF با pdf.js');
           return pdfText(page).then(function (text) {
             var lines = pickLines(text);
@@ -251,7 +238,7 @@
             });
           });
         })
-      : loadImageCanvas().then(function (c) { source = c; });
+      : window.DastyarOcr.withTimeout(loadImageCanvas(), 60000, 'image').then(function (c) { source = c; });
 
     return prepare.then(function (done) {
       checkCancel();
@@ -267,7 +254,7 @@
           var step = plan[i++], t1 = performance.now();
           stage('خواندن ردیف‌های MRZ (تلاش ' + fa(i) + ' از ' + fa(plan.length) + ')');
           var canvas = enhance(bottomCrop(source, step[0], 2000), step[1]);
-          return w.recognize(canvas).then(function (res) {
+          return window.DastyarOcr.recognize(w, canvas, 'recognize').then(function (res) {
             recognizeMs += Math.round(performance.now() - t1);
             attempts++;
             lastConf = res.data && typeof res.data.confidence === 'number' ? res.data.confidence : null;
@@ -296,7 +283,7 @@
     }).catch(function (e) {
       if (worker && cancelled) { try { worker.terminate(); } catch (x) { /* بسته شد */ } worker = null; }
       if (cancelled || (e && e.message === 'CANCELLED')) { say('خواندن لغو شد. چیزی ذخیره نشد.', ''); }
-      else { say('خواندن انجام نشد: ' + (e && e.message ? e.message : e) + ' — فایل و اطلاعات دست‌نخورده ماند؛ دوباره تلاش کنید یا دستی وارد کنید.', 'bad'); }
+      else { say('خواندن انجام نشد: ' + (e && e.isTimeout ? 'مهلت زمانی تمام شد (' + e.label + ')؛ بارگذاری تصویر یا فایل بیش از حد طول کشید' : (e && e.message ? e.message : e)) + ' — فایل و اطلاعات دست‌نخورده ماند؛ دوباره تلاش کنید یا دستی وارد کنید.', 'bad'); }
       setRunning(false);
     });
   }

@@ -282,8 +282,29 @@ def _residence_image_bytes(draft):
         return fh.read()
 
 
+def _printable_snapshot(draft):
+    """
+    مقدار پیش‌نمایش و چاپ: هر مقداری که هنوز «نیازمند تأیید» است (مثل مرز پیش‌فرض یا محل صدور پیش‌فرض) خالی می‌ماند و
+    به‌عنوان مقدار انتخاب‌شده چاپ نمی‌شود تا مسئول دفتر جداگانه تأیید کند (جواب CTO دور ۱۵ مورد ۴۱ و گزارش آزمون دفتر).
+    نسخه تأییدشده هیچ مقدار تأییدنشده‌ای ندارد؛ پس برای آن این حذف اثری ندارد.
+    """
+    values = snapshot(draft)
+    for key in draft.needs_review or []:
+        values.pop(key, None)
+        if key == "last_exit_border":
+            values.pop("last_exit_border_printed", None)
+            values.pop("last_exit_border_other", None)
+    return values
+
+
 def _build_pdf(draft):
-    return form001_pdf.build_pdf(snapshot(draft), _residence_image_bytes(draft), draft.residence_image_crop)
+    return form001_pdf.build_pdf(_printable_snapshot(draft), _residence_image_bytes(draft), draft.residence_image_crop)
+
+
+def print_pdf(membership, case):
+    """PDF برای دکمه «چاپ فرم»: همان تابع ساخت PDF نسخه تأییدشده و همان خروجی پیش‌نمایش رسمی (بند ۱۰۳)."""
+    draft = get_draft(membership, case)
+    return _build_pdf(draft), draft.needs_review or []
 
 
 def preview_png(membership, case, width=1100):

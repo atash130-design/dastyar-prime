@@ -127,23 +127,15 @@
   function ensureWorker() {
     if (worker) return Promise.resolve(worker);
     var t0 = performance.now();
-    return (window.Tesseract ? Promise.resolve() : loadScript(staticBase + 'tesseract.min.js')).then(function () {
-      stage('بارگذاری موتور خواندن از خود اپ');
-      return window.Tesseract.createWorker('eng', 1, {
-        workerPath: staticBase + 'worker.min.js', corePath: staticBase + 'core', langPath: staticBase + 'lang', gzip: true,
-        logger: function (m) {
-          if (typeof m.progress === 'number') progress(m.progress);
-          if (m.status) stage(m.status === 'recognizing text' ? 'خواندن متن' : 'آماده‌سازی موتور');
-        },
-      });
-    }).then(function (w) {
-      worker = w;
-      return worker.setParameters({
+    return window.DastyarOcr.createWorker(staticBase, {
+      lang: 'eng',
+      onStage: function (t) { stage(t); },
+      onProgress: progress,
+      params: {
         tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 #.,\'-/',
         preserve_interword_spaces: '1',
-      });
-    }).then(function () { loadMs = Math.round(performance.now() - t0); return worker; })
-      .catch(function (e) { worker = null; throw new Error('موتور خواندن آماده نشد: ' + (e && e.message ? e.message : e)); });
+      },
+    }).then(function (w) { worker = w; loadMs = Math.round(performance.now() - t0); return worker; });
   }
 
   function finishOk() {
@@ -167,7 +159,7 @@
     }
 
     var start = isPdf
-      ? pdfPage().then(function (page) {
+      ? window.DastyarOcr.withTimeout(pdfPage(), 60000, 'pdf').then(function (page) {
           stage('خواندن متن داخل PDF با pdf.js');
           return pdfText(page).then(function (text) {
             if (!text.trim()) return pdfCanvas(page).then(function (c) { source = c; });
@@ -178,7 +170,7 @@
             });
           });
         })
-      : loadImageCanvas().then(function (c) { source = c; });
+      : window.DastyarOcr.withTimeout(loadImageCanvas(), 60000, 'image').then(function (c) { source = c; });
 
     return start.then(function (done) {
       checkCancel();
@@ -192,7 +184,7 @@
           var step = plan[i++], t1 = performance.now();
           stage('خواندن نشانی (تلاش ' + fa(i) + ' از ' + fa(plan.length) + ')');
           return w.setParameters({ tessedit_pageseg_mode: step[0] }).then(function () {
-            return w.recognize(prepare(source, step[1]));
+            return window.DastyarOcr.recognize(w, prepare(source, step[1]), 'recognize');
           }).then(function (res) {
             recognizeMs += Math.round(performance.now() - t1);
             attempts++;
@@ -220,7 +212,7 @@
     }).catch(function (e) {
       if (worker && cancelled) { try { worker.terminate(); } catch (x) { /* بسته شد */ } worker = null; }
       if (cancelled || (e && e.message === 'CANCELLED')) say('خواندن لغو شد. چیزی ذخیره نشد.', '');
-      else say('خواندن انجام نشد: ' + (e && e.message ? e.message : e) + ' — فایل و اطلاعات دست‌نخورده ماند؛ دوباره تلاش کنید یا دستی وارد کنید.', 'bad');
+      else say('خواندن انجام نشد: ' + (e && e.isTimeout ? 'مهلت زمانی تمام شد (' + e.label + ')؛ بارگذاری تصویر یا فایل بیش از حد طول کشید' : (e && e.message ? e.message : e)) + ' — فایل و اطلاعات دست‌نخورده ماند؛ دوباره تلاش کنید یا دستی وارد کنید.', 'bad');
       setRunning(false);
     });
   }

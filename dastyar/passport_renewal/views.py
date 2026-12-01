@@ -209,7 +209,7 @@ def accept(request, case_id):
     case = _case(m, case_id)
     keys = request.POST.getlist("key")
     if request.POST.get("all"):
-        keys = [k for k, s in ops.suggestions(m, case).items() if not s["conflict"]]
+        keys = [k for k, s in ops.suggestions(m, case).items() if not s["conflict"] and not s.get("explicit_only")]
     try:
         ops.accept_suggestions(m, case, keys)
     except (ValidationError, PermissionDenied) as exc:
@@ -325,6 +325,25 @@ def preview(request, case_id):
         return _png_response(ops.preview_png(m, case))
     except ValidationError as exc:
         return HttpResponse(" ".join(exc.messages), status=422, content_type="text/plain; charset=utf-8")
+
+
+@member_required
+def print_form(request, case_id):
+    """چاپ فرم: PDF همان پیش‌نمایش رسمی؛ مقدار تأییدنشده در آن نمی‌آید. در تب باز می‌شود تا با چاپ مرورگر چاپ شود."""
+    m = request.membership
+    case = _case(m, case_id)
+    try:
+        pdf_bytes, pending = ops.print_pdf(m, case)
+    except ValidationError as exc:
+        return HttpResponse(" ".join(exc.messages), status=422, content_type="text/plain; charset=utf-8")
+    from dastyar.core.access import log_action
+
+    log_action(m, "form001.printed", case, pending=len(pending))
+    response = HttpResponse(pdf_bytes, content_type="application/pdf")
+    response["Content-Disposition"] = _content_disposition("inline", f"{case.number} - فرم 001.pdf")
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 def _version(m, case_id, number):

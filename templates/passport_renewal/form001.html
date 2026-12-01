@@ -169,6 +169,7 @@
         </dl>
         {% endif %}
       </section>
+      <script src="{% static 'dastyar/ocr-engine.js' %}" defer></script>
       <script src="{% static 'dastyar/ocr-reader.js' %}" defer></script>
       {% endif %}
       {% if f1.info_region and f1.can_edit %}
@@ -210,6 +211,7 @@
       <dl class="reader-info"><dt>تاریخ تولد روی گواهینامه (میلادی، فقط مرجع)</dt><dd>{{ f1.licence.info.birth_date|fa }}</dd></dl>
       {% endif %}
     </section>
+    <script src="{% static 'dastyar/ocr-engine.js' %}" defer></script>
     <script src="{% static 'dastyar/licence-reader.js' %}" defer></script>
     {% endif %}
 
@@ -263,9 +265,12 @@
 <section class="panel" id="f1-preview">
   <div class="doc-head">
     <h2 style="border:0;margin:0;padding:0">پیش‌نمایش رسمی</h2>
-    <button type="button" id="f1-preview-refresh">به‌روزرسانی پیش‌نمایش</button>
+    <span class="actions">
+      <button type="button" id="f1-preview-refresh">به‌روزرسانی پیش‌نمایش</button>
+      <a class="button primary" id="f1-print" href="{% url 'form001_print' case.pk %}" target="_blank" rel="noopener">چاپ فرم</a>
+    </span>
   </div>
-  <p class="muted">روی قالب رسمی چاپ ۲۰۲۲، کاغذ Letter با مقیاس ۱۰۰٪. پیش‌نمایش و PDF نسخه تأییدشده با یک تابع ساخته می‌شوند. محل امضا خالی می‌ماند. پیش از تأیید، پیش‌نویس را ذخیره کنید.</p>
+  <p class="muted">روی قالب رسمی چاپ ۲۰۲۲، کاغذ Letter با مقیاس ۱۰۰٪. پیش‌نمایش و PDF نسخه تأییدشده با یک تابع ساخته می‌شوند. محل امضا خالی می‌ماند. پیش از تأیید، پیش‌نویس را ذخیره کنید. «چاپ فرم» همین خروجی را به‌صورت PDF باز می‌کند تا با چاپ مرورگر (Ctrl+P) چاپ شود؛ مقدار پیشنهادی یا «نیازمند تأیید» روی آن خالی می‌ماند تا جداگانه تأیید شود.</p>
   <div id="f1-preview-error" class="notice error" hidden></div>
   <div class="preview-frame"><img id="f1-preview-img" alt="پیش‌نمایش فرم ۰۰۱" hidden></div>
 </section>

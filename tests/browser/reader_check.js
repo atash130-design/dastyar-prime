@@ -19,6 +19,14 @@ const fs = require('fs');
   page.on('console', (m) => { if (m.type() === 'error') out.consoleErrors.push(m.text().slice(0, 200)); });
   page.on('pageerror', (e) => out.consoleErrors.push('pageerror: ' + String(e).slice(0, 200)));
 
+  if (scenario === 'missing') {
+    await page.route('**/ocr/lang/eng.traineddata.gz', (r) => r.fulfill({ status: 404, body: 'not found' }));
+  }
+  if (scenario === 'stall') {
+    await page.addInitScript(() => { window.__dastyarOcrLoadTimeoutMs = 3000; });
+    // HEAD (پیش‌بررسی) می‌گذرد ولی دریافت داده زبان هرگز جواب نمی‌دهد
+    await page.route('**/ocr/lang/eng.traineddata.gz', (r) => (r.request().method() === 'HEAD' ? r.continue() : new Promise(() => {})));
+  }
   await page.goto(process.env.BASE + '/login/');
   await page.fill('input[name=username]', process.env.USERNAME_);
   await page.fill('input[name=password]', process.env.PASSWORD_);
