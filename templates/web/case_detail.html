@@ -65,6 +65,9 @@
       <div class="actions"><button type="submit">ذخیره یادداشت</button></div>
     </form>
     {% else %}<p>{{ case.note|default:"—"|linebreaksbr }}</p>{% endif %}
+    <h3>نسخه پرونده برای کامپیوتر دفتر</h3>
+    <p class="muted">یک فایل ZIP شامل مدارک پرونده (با نام‌گذاری خودکار اپ)، PDF فرم ۰۰۱، رسید میخک و خلاصه اطلاعات پرونده. روی کامپیوتر دفتر ذخیره کنید؛ این یک نسخه اضافه است و جای پایگاه داده اپ را نمی‌گیرد.</p>
+    <form method="post" action="{% url 'case_export' case.pk %}">{% csrf_token %}<button type="submit" class="primary">دانلود نسخه پرونده</button></form>
     <h3>مدارک ناقص</h3>
     {% if completion.missing %}<ul>{% for m in completion.missing %}<li>{{ m }}</li>{% endfor %}</ul>{% else %}<p class="muted">همه مدارک اجباری دریافت شده است.</p>{% endif %}
   </section>

@@ -10,7 +10,7 @@ from dastyar.cases.operations import get_case
 from dastyar.core.access import Permission, scope_for
 from dastyar.web.views import _content_disposition, _error_text, member_required
 
-from . import archive, office_export
+from . import archive, case_export, office_export
 from .models import ArchiveRecord, BackupRecord
 
 
@@ -80,6 +80,22 @@ def archive_file(request, case_id):
         data = fh.read()
     response = HttpResponse(data, content_type="application/zip")
     response["Content-Disposition"] = _content_disposition("attachment", f"{case.number} - بایگانی.zip")
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
+@require_POST
+@member_required
+def case_export_download(request, case_id):
+    """ZIP نسخه پرونده برای ذخیره روی کامپیوتر دفتر."""
+    m = request.membership
+    try:
+        case, data = case_export.build_case_export(m, case_id)
+    except PermissionDenied:
+        raise Http404()
+    response = HttpResponse(data, content_type="application/zip")
+    response["Content-Disposition"] = _content_disposition("attachment", f"{case.number} - نسخه پرونده.zip")
     response["X-Content-Type-Options"] = "nosniff"
     response["Cache-Control"] = "private, no-store"
     return response
