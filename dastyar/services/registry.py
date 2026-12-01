@@ -58,6 +58,8 @@ class ServiceDefinition:
     tariffs: tuple = ()
     # شرط‌های ورود به یک وضعیت: {کد وضعیت: callable(case) -> فهرست متن خطا}. فقط شرطی که معماری گفته (مثلاً ارسال واقعی بسته).
     status_guards: dict = field(default_factory=dict)
+    # کدهای مدرکی که برای این پرونده نشان داده نمی‌شوند: callable(case) -> مجموعه کد (مثلاً مدرک مخصوص آقایان برای خانم‌ها)
+    hidden_documents: object = None
 
 
 _REGISTRY = {}

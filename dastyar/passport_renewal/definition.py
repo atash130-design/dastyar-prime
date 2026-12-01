@@ -3,6 +3,7 @@
 from dastyar.services.registry import ServiceDefinition, Workflow, WorkflowStatus
 
 SERVICE_CODE = "passport-renewal-adult"
+MILITARY_CODE = "military_service"
 
 # هفت وضعیت مصوب (فصل ۶.۱). ثبت رسید و انتظار صدور اقدام میانی‌اند، نه وضعیت.
 WORKFLOW = Workflow(
@@ -32,6 +33,8 @@ SUGGESTED_DOCUMENTS = (
     {"code": "exit_stamp_page", "title": "صفحه مهر خروج", "required": False, "multi_page": False},
     {"code": "national_card", "title": "کارت ملی", "required": False, "multi_page": True},
     {"code": "photo_id", "title": "مدرک عکس‌دار / گواهینامه رانندگی", "required": False, "multi_page": True},
+    # فقط برای متقاضی مرد نشان داده می‌شود (جواب CTO، گزارش آزمون دفتر ۱ دسامبر، مورد ۵)
+    {"code": MILITARY_CODE, "title": "مدرک پایان خدمت / معافیت دائم (آقایان)", "required": False, "multi_page": True},
 )
 
 def _profile_panel(request, membership, case):
@@ -51,6 +54,16 @@ def _form_guard(case):
     return ["برای عبور از «آماده فرم ۰۰۱» باید نسخه تأییدشده فرم ۰۰۱ داشته باشید؛ ذخیره پیش‌نویس کافی نیست."]
 
 
+def _hidden_documents(case):
+    """مدرک مخصوص آقایان وقتی جنسیت «زن» ثبت شده نشان داده نمی‌شود؛ تا جنسیت ثبت نشده، اختیاری و قابل‌دیدن است."""
+    from .models import Form001Draft, Gender
+
+    draft = Form001Draft.objects.filter(case=case).only("gender").first()
+    if draft is not None and draft.gender == Gender.FEMALE.value:
+        return {MILITARY_CODE}
+    return set()
+
+
 def _guard(to_status):
     from dastyar.fulfilment.operations import passport_status_guard
 
@@ -65,6 +78,7 @@ DEFINITION = ServiceDefinition(
     suggested_documents=SUGGESTED_DOCUMENTS,
     profile_panel=_profile_panel,
     # تعرفه‌های قطعی (معماری ۹.۱ و چک‌لیست ۵۱). مبلغ واقعی هزینه دفتر دستی وارد می‌شود (بند ۵۰).
+    hidden_documents=_hidden_documents,
     status_guards={
         "ready_mikhak": lambda case: _form_guard(case),
         "sent": lambda case: _guard("sent")(case),
