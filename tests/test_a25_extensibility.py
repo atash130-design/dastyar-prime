@@ -55,7 +55,7 @@ class A25ExtensibilityTests(TestCase):
         self.assertEqual(passport_case.status, "new")
         self.assertEqual(len(PASSPORT_WORKFLOW.statuses), 7)
         self.assertEqual(fake_case.documents.count(), 1)
-        self.assertEqual(passport_case.documents.count(), 7)
+        self.assertEqual(passport_case.documents.count(), 8)
 
     def test_disabled_service_blocked_by_direct_call(self):
         o = f.office()  # خدمت فرضی برای این دفتر فعال نشده

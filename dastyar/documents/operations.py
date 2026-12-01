@@ -116,9 +116,21 @@ def _require_edit(membership, case):
         raise PermissionDenied("پرونده یافت نشد یا دسترسی ندارید.")
 
 
+def hidden_codes(case):
+    hook = case.service.definition.hidden_documents
+    return set(hook(case)) if hook else set()
+
+
 def case_documents(membership, case):
     _require_view(membership, case)
-    return case.documents.select_related("item").prefetch_related("attachments")
+    qs = case.documents.select_related("item").prefetch_related("attachments")
+    hidden = hidden_codes(case)
+    return qs.exclude(item__code__in=hidden) if hidden else qs
+
+
+def _require_visible_item(case_document):
+    if case_document.item.code in hidden_codes(case_document.case):
+        raise PermissionDenied("این مدرک برای این متقاضی کاربرد ندارد.")
 
 
 # ---------- نام‌گذاری ----------
@@ -204,6 +216,7 @@ def _attach(membership, case_document, stored, page_number):
 def upload_document(membership, case_document, uploaded, page_number=None):
     case = case_document.case
     _require_edit(membership, case)
+    _require_visible_item(case_document)
     with transaction.atomic():
         stored = _create_stored_file(membership, case.customer, uploaded)
         attachment = _attach(membership, case_document, stored, page_number)
@@ -223,6 +236,7 @@ def reusable_files(membership, case):
 def reuse_file(membership, case_document, stored_file, page_number=None):
     case = case_document.case
     _require_edit(membership, case)
+    _require_visible_item(case_document)
     if stored_file.office_id != case.office_id or stored_file.customer_id != case.customer_id:
         raise PermissionDenied("فایل متعلق به پوشه این مشتری نیست.")
     with transaction.atomic():

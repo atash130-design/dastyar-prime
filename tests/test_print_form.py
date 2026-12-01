@@ -109,30 +109,43 @@ class UnconfirmedBorderTests(Base):
 
 
 class FrameIntactTests(Base):
-    """گزارش مورد ۲: چاپ هیچ خط قاب قالب رسمی را پاک یا بازنویسی نمی‌کند (حتی با نام‌های بلند و تصویر اقامت)."""
+    """
+    گزارش مورد ۲ (تأییدشده توسط CTO): لبه راست قاب در همه ردیف‌ها هم‌تراز است و چاپ هیچ خط دیگری از قاب را پاک یا
+    بازنویسی نمی‌کند (حتی با نام‌های بلند و تصویر اقامت).
+    """
 
     SCALE = 4
+    EDGE_X = (593.0 * 4, 595.0 * 4)  # تنها جایی که عمداً تغییر می‌کند
 
     def render(self, values, image=None):
         png = pdfkit.render_png(fp.build_pdf(values, image, "full"), width=612 * self.SCALE)
         return np.array(Image.open(io.BytesIO(png)).convert("L"))
 
-    def test_no_dark_template_pixel_is_erased_or_covered(self):
+    def template(self):
+        tpl = pdfkit.render_png(open(fp.TEMPLATE_PATH, "rb").read(), width=612 * self.SCALE)
+        return np.array(Image.open(io.BytesIO(tpl)).convert("L"))
+
+    def test_no_dark_template_pixel_is_erased_or_covered_except_the_right_edge_alignment(self):
         from .test_form001_pdf import real_jpeg
 
-        tpl = pdfkit.render_png(open(fp.TEMPLATE_PATH, "rb").read(), width=612 * self.SCALE)
-        tpl = np.array(Image.open(io.BytesIO(tpl)).convert("L"))
-        base = form001.normalize  # فقط برای اطمینان از import
+        tpl = self.template()
         for overrides in ({}, {"first_name": "محمدمهدی", "last_name": "استادمیرزا کاشانی",
                               "first_en": "MOHAMMADMEHDI", "last_en": "OSTADMIRZAKASHANI"}):
             out = self.render(complete_answers(**overrides), real_jpeg())
             changed = (tpl < 110) & (out > 135)
+            changed[:, int(self.EDGE_X[0]):int(self.EDGE_X[1])] = False
             self.assertEqual(int(changed.sum()), 0, overrides)
 
-    def test_the_official_template_itself_has_a_half_point_jog_in_the_right_border(self):
-        """یافته: همان قالب رسمی اپ قدیمی (همان sha256) در لبه راست یک پرش نیم‌نقطه‌ای دارد؛ تغییر آن با تصمیم دفتر است."""
-        tpl = pdfkit.render_png(open(fp.TEMPLATE_PATH, "rb").read(), width=612 * self.SCALE)
-        dark = np.array(Image.open(io.BytesIO(tpl)).convert("L")) < 140
-        upper = [x for x in range(2300, 2448) if dark[700:760, x].sum() > 54]
-        lower = [x for x in range(2300, 2448) if dark[2000:2100, x].sum() > 90]
-        self.assertEqual((upper, lower), ([2374], [2376]))
+    def test_the_right_border_is_one_straight_line_in_every_row(self):
+        """قالب خام در بالای ردیف جنسیت پله دارد (ستون ۲۳۷۴ بالا و ۲۳۷۶ پایین، در رندر ۴ برابر)؛ خروجی ما نه."""
+        tpl_dark = self.template() < 140
+        self.assertEqual([x for x in range(2300, 2448) if tpl_dark[700:760, x].sum() > 54], [2374])  # قالب خام
+        self.assertEqual([x for x in range(2300, 2448) if tpl_dark[2000:2100, x].sum() > 90], [2376])
+        out_dark = self.render(complete_answers()) < 140
+        for y0, y1 in ((700, 760), (900, 1000), (1150, 1200), (1300, 1400), (2000, 2100), (2800, 2900)):
+            cols = [x for x in range(2300, 2448) if out_dark[y0:y1, x].sum() > (y1 - y0) * 0.9]
+            self.assertEqual(cols, [2376], (y0, y1))
+
+    def test_the_template_file_and_its_fingerprint_are_untouched(self):
+        import hashlib
+        self.assertEqual(hashlib.sha256(open(fp.TEMPLATE_PATH, "rb").read()).hexdigest(), fp.TEMPLATE_SHA256)

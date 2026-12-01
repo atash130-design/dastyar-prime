@@ -291,12 +291,45 @@ def _draw_frame_image(c, image_bytes, crop):
 # ---------- ساخت لایه ----------
 
 
+# ---------- تراز لبه راست قاب (گزارش آزمون دفتر ۱ دسامبر ۲۰۲۶) ----------
+# در خود قالب رسمی، خط عمودی راست بلوک بالایی (نام تا ایمیل) حدود ۰٫۶ نقطه عقب‌تر از خط راست ردیف‌های پایینی
+# (جنسیت به بعد) است و بالای ردیف جنسیت پله می‌خورد. فایل قالب (و اثر انگشتش) دست نمی‌خورد؛ روی لایه اطلاعات،
+# خط راست بلوک بالایی روی همان محور ردیف‌های پایینی می‌آید. اندازه‌گیری با رندر ۱۶ برابر.
+EDGE_FIX = {
+    "old_x": (593.30, 593.95),   # ستون خط عمودی قدیمی بلوک بالایی (پاک می‌شود)
+    "new_x": (594.125, 594.3125),  # محور خط ردیف‌های پایینی
+    "y_top": 652.3125, "y_bottom": 480.5625,
+    # خط‌های افقی بلوک بالایی (y پایین، y بالا)؛ تا محور جدید کشیده می‌شوند
+    "horizontals": ((651.8125, 652.3125), (619.4375, 619.9375), (588.4375, 588.9375), (556.875, 557.375),
+                    (542.375, 542.875), (523.5, 524.0), (505.5, 506.0), (480.5625, 481.0625)),
+    "extend_from": 593.70, "extend_to": 594.375,
+}
+
+
+def _align_right_edge(c):
+    fx = EDGE_FIX
+    bands = sorted(fx["horizontals"])
+    c.saveState()
+    # ۱) خط عمودی قدیمی فقط بین خط‌های افقی پاک می‌شود
+    c.setFillColorRGB(1, 1, 1)
+    for (_, top), (bottom, _) in zip(bands, bands[1:]):
+        c.rect(fx["old_x"][0], top, fx["old_x"][1] - fx["old_x"][0], bottom - top, stroke=0, fill=1)
+    # ۲) خط عمودی جدید روی محور ردیف‌های پایینی
+    c.setFillColorRGB(0, 0, 0)
+    c.rect(fx["new_x"][0], fx["y_bottom"], fx["new_x"][1] - fx["new_x"][0], fx["y_top"] - fx["y_bottom"], stroke=0, fill=1)
+    # ۳) خط‌های افقی تا محور جدید می‌رسند
+    for bottom, top in bands:
+        c.rect(fx["extend_from"], bottom, fx["extend_to"] - fx["extend_from"], top - bottom, stroke=0, fill=1)
+    c.restoreState()
+
+
 def build_overlay(values, residence_image=None, residence_crop="full"):
     from reportlab.pdfgen import canvas
 
     pdfkit.ensure_fonts()
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=(PAGE_W, PAGE_H), invariant=1, pageCompression=1)
+    _align_right_edge(c)
     c.setFillColorRGB(0, 0, 0)
     # قانون اعداد (core/digits.py): مقدار ذخیره‌شده لاتین است؛ روی فرم چاپی عددها فارسی‌اند.
     v = lambda k: display_value(k, (values.get(k) or "").strip())  # noqa: E731

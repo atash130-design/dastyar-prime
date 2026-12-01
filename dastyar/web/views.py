@@ -66,6 +66,7 @@ ACTION_TITLES = {
     "archive.failed": "شکست بایگانی پرونده",
     "archive.retried": "تلاش دوباره بایگانی",
     "backup.office_export": "پشتیبان کامل دفتر",
+    "backup.case_export": "دانلود نسخه پرونده",
     "office.addresses_updated": "تغییر نشانی‌های برگه ارسال",
     "fulfilment.followup_reopened": "بازکردن دوباره پیگیری",
     "fulfilment.followup_done": "انجام پیگیری",

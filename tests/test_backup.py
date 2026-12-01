@@ -238,3 +238,64 @@ class CommandTests(TxBase):
         with self.assertRaises(CommandError):
             call_command("verify_backup", path, stdout=StringIO())
         self.assertEqual(BackupRecord.objects.filter(ok=True).count(), 2)
+
+
+class CaseExportTests(Base):
+    """«دانلود نسخه پرونده» (گزارش آزمون دفتر ۱ دسامبر، مورد ۶)."""
+
+    def setUp(self):
+        super().setUp()
+        from dastyar.passport_renewal import form001_ops as f1ops
+        from .test_form001 import complete_answers
+
+        f1ops.save_draft(self.resp, self.case, complete_answers())
+        self.version = f1ops.approve_version(self.resp, self.case)
+
+    def zip_for(self, user):
+        self.client.force_login(user.user)
+        r = self.client.post(reverse("case_export", args=[self.case.pk]))
+        self.assertEqual(r.status_code, 200, r.status_code)
+        return zipfile.ZipFile(io.BytesIO(r.content))
+
+    def test_zip_has_documents_with_app_names_form_pdf_and_a_summary(self):
+        zf = self.zip_for(self.resp)
+        names = zf.namelist()
+        self.assertTrue(any(n.startswith("مدارک/") and self.att.display_name.rsplit(".", 1)[0] in n for n in names), names)
+        self.assertIn("فرم 001 - نسخه 1.pdf", names)
+        summary = json.loads(zf.read("خلاصه پرونده.json"))
+        self.assertEqual(summary["case"]["number"], self.case.number)
+        self.assertEqual(summary["form001"]["kind"], "confirmed")
+        self.assertEqual(len(summary["documents"]), 1)
+        self.assertEqual(zf.read("فرم 001 - نسخه 1.pdf")[:4], b"%PDF")
+        # اصل مدرک دست‌نخورده است
+        doc = [n for n in names if n.startswith("مدارک/")][0]
+        with self.att.stored_file.file.open("rb") as fh:
+            self.assertEqual(zf.read(doc), fh.read())
+
+    def test_without_a_confirmed_version_the_draft_is_labelled_unconfirmed(self):
+        from dastyar.officialforms.models import FormVersion
+        other, _ = cases.open_case(self.resp, f.customer(self.office, "OTHER", "دیگر"), f.passport_service())
+        self.client.force_login(self.resp.user)
+        r = self.client.post(reverse("case_export", args=[other.pk]))
+        zf = zipfile.ZipFile(io.BytesIO(r.content))
+        summary = json.loads(zf.read("خلاصه پرونده.json"))
+        self.assertIn(summary["form001"]["kind"], ("draft", "none"))
+
+    def test_finance_only_for_roles_with_finance_access_and_access_follows_the_case(self):
+        from dastyar.finance import operations as fin
+        fin.add_entry(self.resp, self.case.pk, "postage", "65")
+        self.assertIn("finance", json.loads(self.zip_for(self.resp).read("خلاصه پرونده.json")))
+        col = f.colleague(self.office)
+        cases.assign_case(self.resp, self.case, col)
+        self.assertNotIn("finance", json.loads(self.zip_for(col).read("خلاصه پرونده.json")))
+        self.client.force_login(f.responsible(f.office()).user)
+        self.assertEqual(self.client.post(reverse("case_export", args=[self.case.pk])).status_code, 404)
+        self.client.force_login(f.colleague(self.office).user)  # محول‌نشده
+        self.assertEqual(self.client.post(reverse("case_export", args=[self.case.pk])).status_code, 404)
+
+    def test_button_is_on_the_case_page_and_download_is_logged(self):
+        from dastyar.core.models import ActionLog
+        self.client.force_login(self.resp.user)
+        self.assertContains(self.client.get(reverse("case_detail", args=[self.case.pk])), "دانلود نسخه پرونده")
+        self.zip_for(self.resp)
+        self.assertTrue(ActionLog.objects.filter(action="backup.case_export").exists())

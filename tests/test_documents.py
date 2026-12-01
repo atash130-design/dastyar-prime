@@ -53,7 +53,7 @@ class TemplateTests(_MediaMixin, TestCase):
         self.assertEqual(
             titles,
             ["passport_bio_page", "birth_certificate", "residence", "photo_2x2",
-             "exit_stamp_page", "national_card", "photo_id"],
+             "exit_stamp_page", "national_card", "photo_id", "military_service"],
         )
         self.assertEqual(case.document_template.template.version, 1)
 
@@ -72,8 +72,8 @@ class TemplateTests(_MediaMixin, TestCase):
         v2 = docs.publish_template(f.manager(o), f.passport_service(), items, reason="آزمون")
         self.assertEqual(v2.version, 2)
         new_case, _ = cases.open_case(resp, f.customer(o), f.passport_service())
-        self.assertEqual(old_case.documents.count(), 7)
-        self.assertEqual(new_case.documents.count(), 8)
+        self.assertEqual(old_case.documents.count(), 8)
+        self.assertEqual(new_case.documents.count(), 9)
         self.assertEqual(docs.completion(old_case)["total_required"], 4)
 
     def test_templates_are_independent_per_office(self):
@@ -81,7 +81,7 @@ class TemplateTests(_MediaMixin, TestCase):
         items = [i for i in f.passport_service().definition.suggested_documents if i["required"]]
         docs.publish_template(f.manager(o1), f.passport_service(), items)
         self.assertEqual(docs.current_template(o1, f.passport_service()).items.count(), 4)
-        self.assertEqual(docs.current_template(o2, f.passport_service()).items.count(), 7)
+        self.assertEqual(docs.current_template(o2, f.passport_service()).items.count(), 8)
 
     def test_protected_documents_cannot_become_optional_or_removed(self):
         o = f.office()
