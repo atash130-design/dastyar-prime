@@ -223,3 +223,20 @@ class ReaderInTheRealBrowserTests(StaticLiveServerTestCase):
         self.assertIn("/static/dastyar/ocr/pdfjs/pdf.min.mjs", urls)
         self.assertIn("eng.traineddata.gz", urls)
         self.assert_only_the_app_was_contacted(out)
+
+
+    # گزارش آزمون دفتر ۱ دسامبر: خواندن نباید بی‌پایان بشمارد؛ یا نتیجه می‌دهد یا خطای روشن.
+    def test_a_missing_engine_file_is_named_in_a_clear_error_and_nothing_hangs(self):
+        out, case = self.run_scenario("missing", passport_with_mrz())
+        self.assertIn("eng.traineddata.gz", out["status"])
+        self.assertIn("404", out["status"])
+        self.assertIn("دست‌نخورده", out["status"])
+        self.assertLess(out["elapsedMs"], 30000)
+        self.assertFalse(DocumentReading.objects.filter(case=case).exists())
+
+    def test_a_stalled_download_ends_with_a_timeout_message_not_an_endless_counter(self):
+        out, case = self.run_scenario("stall", passport_with_mrz())
+        self.assertIn("بیش از 3 ثانیه", out["status"])
+        self.assertIn("متوقف شد", out["status"])
+        self.assertLess(out["elapsedMs"], 60000)
+        self.assertFalse(DocumentReading.objects.filter(case=case).exists())
