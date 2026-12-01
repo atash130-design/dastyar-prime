@@ -368,6 +368,8 @@ def suggest(case, data):
         out["last_exit_border"] = {
             "value": borders.DEFAULT, "source": "مرز پیش‌فرض (بررسی و تأیید لازم است)",
             "needs_review": True, "conflict": False,
+            # با «پذیرش همه پیشنهادها» اعمال نمی‌شود؛ فقط با تأیید صریح خود مسئول دفتر (جواب CTO دور ۱۵ مورد ۴۱)
+            "explicit_only": True,
         }
     return out
 

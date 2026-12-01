@@ -51,3 +51,10 @@ pg_restore --no-owner -d dastyar_new -h HOST -U USER database.dump
 
 ## بایگانی پرونده بسته‌شده
 هنگام بسته‌شدن پرونده، بسته‌ای (مدارک اصلی + `case.json`) در مخزن خصوصی ساخته می‌شود. شکست بایگانی پرونده را باز نمی‌کند؛ وضعیت در صفحه پرونده و صفحه پشتیبان‌گیری دیده می‌شود و «تلاش دوباره» همان رکورد را به‌روز می‌کند. ذخیره در گوگل درایو هنوز وصل نیست (اتصال خارجی بدون تصویب فعال نمی‌شود).
+
+## هاست‌هایی با فایل static جدا (مثل PythonAnywhere)
+1. بعد از هر به‌روزرسانی: `python manage.py collectstatic --noinput` (همه فایل‌های `static/dastyar/ocr/` از جمله `core/*.wasm.js`، `lang/*.gz` و `pdfjs/*.mjs` باید در `staticfiles/` بیایند).
+2. در تنظیمات هاست، نگاشت `/static/` را به پوشه `staticfiles` پروژه بدهید.
+3. بررسی: این آدرس‌ها باید فایل بدهند (نه ۴۰۴): `/static/dastyar/ocr/worker.min.js`، `/static/dastyar/ocr/lang/eng.traineddata.gz`، `/static/dastyar/ocr/core/tesseract-core-simd-lstm.wasm.js`.
+4. اگر خواندن گذرنامه یا گواهینامه خطا داد، پیام صفحه نام فایل مشکل‌دار و کد خطا را می‌گوید.
+5. `.mjs` باید با `text/javascript` سرو شود (فقط برای خواندن PDF).

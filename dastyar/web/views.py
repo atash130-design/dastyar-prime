@@ -61,6 +61,7 @@ ACTION_TITLES = {
     "documents.set_aside": "کنار گذاشتن مدرک",
     "documents.jpg_exported": "خروجی JPG برای میخک",
     "print.opened": "باز کردن صفحه چاپ",
+    "form001.printed": "چاپ فرم ۰۰۱",
     "archive.built": "بایگانی پرونده",
     "archive.failed": "شکست بایگانی پرونده",
     "archive.retried": "تلاش دوباره بایگانی",
