@@ -224,12 +224,18 @@ def parse_names(line1):
     if "<<" not in body:
         return "", "", False
     surname, _, given = body.partition("<<")
+    # بعد از نام کوچک فقط پرکننده «<» می‌آید؛ هر چیزی بعد از «<<» بعدی خطای خواندن پرکننده‌هاست (مثل «<L<»)
+    # و جزو نام نیست. اگر آن تکه بیش از یک حرف باشد، شاید نام واقعی باشد؛ پس نام‌ها قابل‌اعتماد نمی‌مانند.
+    given = given.strip("<")
+    given, _, trailing = given.partition("<<")
+    trailing = trailing.replace("<", "")
     surname = surname.replace("<", " ").strip()
     given = given.replace("<", " ").strip()
     # رقم داخل نام نشانه خطای OCR است؛ حرف‌ها اصلاح می‌شوند ولی نتیجه «قابل‌اعتماد» نمی‌ماند اگر چیزی باقی بماند
     fix = lambda s: "".join(_TO_ALPHA.get(c, c) for c in s)  # noqa: E731
     surname, given = fix(surname), fix(given)
-    reliable = bool(surname) and bool(given) and re.fullmatch(r"[A-Z ]+", surname + given) is not None
+    reliable = (bool(surname) and bool(given) and re.fullmatch(r"[A-Z ]+", surname + given) is not None
+                and len(trailing) <= 1)
     return surname, given, reliable
 
 

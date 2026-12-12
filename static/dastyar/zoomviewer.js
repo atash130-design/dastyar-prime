@@ -21,6 +21,8 @@
 
     // زوم اوت حداکثر تا «نمای کامل» (۱۰۰٪) می‌رود؛ زوم این تا ۸ برابر (docs/cto-answers-12.md)
     var MIN = 1, MAX = 8, STEP = 1.25, ZOOMED = 1.001;
+    // «کل صفحه»: تصویر هم‌عرض قاب می‌نشیند و بدون زوم هم با کشیدن یا چرخ ماوس بالا و پایین می‌رود
+    var FIT_WIDTH = root.getAttribute('data-fit') === 'width';
     var nw = 0, nh = 0, base = 1, s = 1, tx = 0, ty = 0;
     var pointers = {}, lastDist = 0, dragging = null;
 
@@ -35,10 +37,15 @@
       tx = iw <= W ? (W - iw) / 2 : clamp(tx, W - iw, 0);
       ty = ih <= H ? (H - ih) / 2 : clamp(ty, H - ih, 0);
     }
+    // آیا تصویر از قاب بزرگ‌تر است (چیزی برای کشیدن هست)؟
+    function canPan() {
+      return s > ZOOMED || nw * base * s > stage.clientWidth + 1 || nh * base * s > stage.clientHeight + 1;
+    }
     function apply() {
       clampPan();
       img.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + (base * s) + ')';
       var zoomed = s > ZOOMED;
+      stage.classList.toggle('can-pan', canPan());
       // آیکون دست فقط وقتی تصویر زوم این است (چیزی برای کشیدن هست)
       stage.classList.toggle('is-zoomed', zoomed);
       if (!zoomed) stage.classList.remove('is-grabbing');
@@ -49,10 +56,10 @@
     }
     function fit() {
       var W = stage.clientWidth, H = stage.clientHeight;
-      base = Math.min(W / nw, H / nh);
+      base = FIT_WIDTH ? W / nw : Math.min(W / nw, H / nh);
       s = 1;
       tx = (W - nw * base) / 2;
-      ty = (H - nh * base) / 2;
+      ty = FIT_WIDTH ? 0 : (H - nh * base) / 2;
       apply();
     }
     function zoomAt(factor, cx, cy) {
@@ -87,7 +94,15 @@
 
     // چرخ ماوس فقط با Ctrl یا ⌘ زوم می‌کند تا اسکرول عادی صفحه خراب نشود
     stage.addEventListener('wheel', function (e) {
-      if (!(e.ctrlKey || e.metaKey)) return;
+      if (!(e.ctrlKey || e.metaKey)) {
+        // بدون Ctrl: اگر تصویر از قاب بلندتر است، خود تصویر بالا و پایین می‌رود؛ در لبه، صفحه اسکرول می‌شود
+        if (!canPan()) return;
+        var before = ty;
+        ty -= e.deltaY;
+        apply();
+        if (ty !== before) e.preventDefault();
+        return;
+      }
       e.preventDefault();
       var r = stage.getBoundingClientRect();
       zoomAt(e.deltaY < 0 ? STEP : 1 / STEP, e.clientX - r.left, e.clientY - r.top);
@@ -113,7 +128,7 @@
       var ids = Object.keys(pointers);
       if (ids.length === 1) dragging = { x: e.clientX, y: e.clientY, tx: tx, ty: ty };
       if (ids.length === 2) { dragging = null; lastDist = dist(); }
-      if (s > ZOOMED) stage.classList.add('is-grabbing');  // دست بسته هنگام کشیدن
+      if (canPan()) stage.classList.add('is-grabbing');  // دست بسته هنگام کشیدن
     });
     stage.addEventListener('pointermove', function (e) {
       if (!pointers[e.pointerId]) return;
@@ -126,7 +141,7 @@
           zoomAt(d / lastDist, m[0] - r.left, m[1] - r.top);
         }
         lastDist = d;
-      } else if (dragging && s > ZOOMED) {
+      } else if (dragging && canPan()) {
         tx = dragging.tx + (e.clientX - dragging.x);
         ty = dragging.ty + (e.clientY - dragging.y);
         stage.classList.add('has-panned');  // راهنمای دست دیگر لازم نیست

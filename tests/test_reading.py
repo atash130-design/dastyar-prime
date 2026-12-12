@@ -156,7 +156,7 @@ class SuggestionsFromAValidReadingTests(Base):
         self.assertEqual(s["gender"]["value"], "زن")
         for key in ("first_en", "last_en", "gender"):
             self.assertTrue(s[key]["from_reading"], key)
-            self.assertIn("MRZ", s[key]["source"])
+            self.assertEqual(s[key]["source"], "خواندن گذرنامه")  # بدون واژه‌های فنی (MRZ / رقم کنترل)
         # هیچ‌چیز ذخیره نشده است
         self.assertFalse(Form001Draft.objects.filter(case=self.case).exclude(first_en="").exists())
         self.assertEqual(ops.data_of(ops.get_draft(self.resp, self.case))["first_en"], "")
@@ -288,3 +288,62 @@ class LatinSourceLabelTests(Base):
         self.post({"line1": L1, "line2": L2[:-1] + "9"})
         self.customer.refresh_from_db()
         self.assertEqual(self.customer.latin_name_source, self.customer.LATIN_FROM_PASSPORT_ENTRY)
+
+
+# متن چاپی ساختگی صفحه مشخصات (نام و شماره‌ها خیالی)
+FA_TEXT = "نام پدر: رضا\nمحل تولد: تهران\nتاریخ تولد: ۱۳۵۳/۰۵/۲۱\nشماره شناسنامه: ۴۸۲۱\nکد ملی: ۰۰۱۲۳۴۵۶۷۹"
+EN_TEXT = "FATHER'S NAME REZA\nPLACE OF BIRTH TEHRAN"
+
+
+class PrintedPageSuggestionTests(Base):
+    def test_printed_values_become_suggestions_only_when_two_persian_reads_agree(self):
+        self.read_ok(viz_latin=EN_TEXT, viz_persian=[FA_TEXT, FA_TEXT])
+        s = self.suggestions()
+        expected = {"father": "رضا", "father_en": "REZA", "birth_place": "تهران", "birth_number": "4821",
+                    "national_id": "0012345679", "birth_date": "1353/05/21"}
+        for key, value in expected.items():
+            self.assertIn(key, s, key)
+        reading = DocumentReading.objects.get()
+        self.assertEqual({k: reading.data["viz"].get(k) for k in expected}, expected)
+        self.assertNotIn("viz_latin", json.dumps(reading.data, ensure_ascii=False))  # متن خام ذخیره نمی‌شود
+        self.assertNotIn("نام پدر", json.dumps(reading.data, ensure_ascii=False))
+        # هیچ‌چیز بدون تأیید ذخیره نشده
+        data = ops.data_of(ops.get_draft(self.resp, self.case))
+        for key in expected:
+            self.assertFalse(data.get(key), key)
+
+    def test_disagreeing_or_single_persian_reads_leave_fields_empty(self):
+        other = FA_TEXT.replace("رضا", "رضی").replace("۴۸۲۱", "۴۸۲۷")
+        self.read_ok(viz_latin="", viz_persian=[FA_TEXT, other])
+        viz = DocumentReading.objects.get().data["viz"]
+        self.assertNotIn("father", viz)
+        self.assertNotIn("birth_number", viz)
+        self.assertEqual(viz["national_id"], "0012345679")  # هر دو یکسان و رقم کنترل درست
+
+    def test_one_read_alone_is_never_enough_except_for_a_birth_date_confirmed_by_the_passport(self):
+        self.read_ok(viz_persian=[FA_TEXT])
+        self.assertEqual(DocumentReading.objects.get().data["viz"], {"birth_date": "1353/05/21"})
+
+    def test_birth_date_not_matching_the_checked_passport_date_is_dropped(self):
+        wrong = FA_TEXT.replace("۱۳۵۳/۰۵/۲۱", "۱۳۵۳/۰۵/۲۷")
+        self.read_ok(viz_persian=[wrong, wrong])
+        self.assertNotIn("birth_date", DocumentReading.objects.get().data["viz"])
+
+    def test_bad_national_id_checksum_is_dropped(self):
+        bad = FA_TEXT.replace("۰۰۱۲۳۴۵۶۷۹", "۰۰۱۲۳۴۵۶۷۸")
+        self.read_ok(viz_persian=[bad, bad])
+        self.assertNotIn("national_id", DocumentReading.objects.get().data["viz"])
+
+    def test_invalid_mrz_reading_ignores_printed_text(self):
+        r = self.post({"line1": L1, "line2": L2[:-1] + "9", "viz_persian": [FA_TEXT, FA_TEXT]})
+        if r.status_code == 200 and DocumentReading.objects.exists():
+            self.assertNotIn("viz", DocumentReading.objects.get().data)
+
+
+class IssuePlaceFromPrintedBirthPlaceTests(Base):
+    def test_issue_place_is_only_an_editable_suggestion_from_the_read_birth_place(self):
+        self.read_ok(viz_persian=[FA_TEXT, FA_TEXT])
+        s = self.suggestions()
+        self.assertEqual(s["issue_place"]["value"], "تهران")
+        self.assertTrue(s["issue_place"]["needs_review"])
+        self.assertFalse(ops.data_of(ops.get_draft(self.resp, self.case)).get("issue_place"))

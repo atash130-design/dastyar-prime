@@ -122,10 +122,19 @@
         {% for a in f1.attachments %}<a class="button small {% if f1.viewer.pk == a.pk %}primary{% endif %}" href="?tab=profile&view={{ a.pk }}#form001">{{ a.case_document.item.title }}{% if a.case_document.item.multi_page %} — {{ a.page_number|fa }}{% endif %}</a>{% endfor %}
       </nav>
       <div id="f1-viewer"></div>
+      {% if f1.has_info_block %}
+      <nav class="viewer-pick" aria-label="نمای تصویر">
+        <a class="button small {% if not f1.full_page %}primary{% endif %}" href="?tab=profile&view={{ f1.viewer.pk }}#form001">بلوک اطلاعات</a>
+        <a class="button small {% if f1.full_page %}primary{% endif %}" href="?tab=profile&view={{ f1.viewer.pk }}&page=full#form001">کل صفحه</a>
+      </nav>
+      {% endif %}
+      {% if f1.full_page %}
+      <p class="muted">کل صفحه نشان داده می‌شود. با کشیدن ماوس یا چرخ ماوس، تصویر را بالا و پایین ببرید.</p>
+      {% endif %}
       {% if f1.info_region %}
       <p class="muted">فقط <strong>بلوک اطلاعات</strong> گذرنامه نشان داده می‌شود (نه کل صفحه){% if f1.info_region_default %}؛ ناحیه پیش‌فرض است، اگر درست نیست «تنظیم ناحیه» را بزنید{% endif %}. تصویر کامل در پرونده می‌ماند.</p>
       {% endif %}
-      <div class="zoom-viewer" data-zoom-viewer>
+      <div class="zoom-viewer" data-zoom-viewer{% if f1.full_page %} data-fit="width"{% endif %}>
         <div class="zoom-toolbar" role="toolbar" aria-label="بزرگ‌نمایی تصویر">
           <button type="button" data-zoom="in" aria-label="زوم این (بزرگ‌تر)">+</button>
           <button type="button" data-zoom="out" aria-label="زوم اوت (کوچک‌تر)">−</button>
@@ -148,7 +157,7 @@
       <section class="reader" data-passport-reader data-image-url="{{ f1.reader.image_url }}" data-post-url="{{ f1.reader.post_url }}"
                data-static="{% static 'dastyar/ocr/' %}" data-csrf="{{ csrf_token }}" data-is-pdf="{% if f1.reader.is_pdf %}1{% else %}0{% endif %}">
         <h3>خواندن اطلاعات گذرنامه</h3>
-        <p class="muted">خواندن <strong>روی همین دستگاه</strong> انجام می‌شود؛ تصویر از این دستگاه بیرون نمی‌رود. فقط ردیف‌های MRZ خوانده می‌شود و فقط به‌صورت پیشنهاد می‌آید؛ بدون تأیید شما چیزی ذخیره نمی‌شود. اگر نخواند، فیلدها خالی می‌مانند.</p>
+        <p class="muted">خواندن <strong>روی همین دستگاه</strong> انجام می‌شود؛ تصویر از این دستگاه بیرون نمی‌رود. مقدارها فقط به‌صورت پیشنهاد می‌آیند؛ بدون تأیید شما چیزی ذخیره نمی‌شود. اگر نخواند، فیلدها خالی می‌مانند.</p>
         <div class="actions">
           <button type="button" class="primary" data-reader-start>خواندن گذرنامه</button>
           <button type="button" data-reader-cancel hidden>لغو</button>
@@ -157,16 +166,8 @@
         <div class="reader-status" data-reader-status role="status" aria-live="polite"></div>
         {% if f1.reader.last %}
         <div class="muted reader-last">آخرین خواندن: {{ f1.reader.last.created_at|both_dates }} {{ f1.reader.last.created_at|clock }} —
-          {% if f1.reader.last.valid %}<span class="tag ok">معتبر</span>{% else %}<span class="tag warn">رقم‌های کنترل درست درنیامد</span>{% endif %}
+          {% if f1.reader.last.valid %}<span class="tag ok">معتبر</span>{% else %}<span class="tag warn">خوانا نبود</span>{% endif %}
           {% if f1.reader.last.total_ms %}— {{ f1.reader.last.total_ms|floatformat:0|fa }} میلی‌ثانیه{% endif %}</div>
-        {% endif %}
-        {% if f1.reader.info %}
-        <dl class="reader-info">
-          <dt>شماره گذرنامه</dt><dd class="ltr"><bdi>{{ f1.reader.info.passport_number }}</bdi></dd>
-          <dt>کشور صادرکننده</dt><dd class="ltr"><bdi>{{ f1.reader.info.nationality }}</bdi></dd>
-          <dt>تاریخ تولد (میلادی، فقط مرجع)</dt><dd>{{ f1.reader.info.birth|fa }}</dd>
-          <dt>تاریخ انقضا (میلادی)</dt><dd>{{ f1.reader.info.expiry|fa }}</dd>
-        </dl>
         {% endif %}
       </section>
       <script src="{% static 'dastyar/ocr-engine.js' %}" defer></script>

@@ -52,6 +52,16 @@ class ValidReadingTests(SimpleTestCase):
         self.assertTrue(r.valid, r.errors)
         self.assertEqual(r.given_names, "ANNA MARIA")
 
+    def test_a_single_misread_filler_after_the_given_names_is_not_part_of_the_name(self):
+        r = parse(L1[:-3] + "L<<", L2)
+        self.assertTrue(r.valid, r.errors)
+        self.assertEqual(r.given_names, "ANNA MARIA")
+
+    def test_longer_text_after_the_given_names_makes_the_names_unreliable(self):
+        r = parse(L1[:-8] + "MARKUS<<", L2)
+        self.assertFalse(r.names_reliable)
+        self.assertFalse(r.valid)
+
     def test_dates_use_sensible_centuries(self):
         r = parse()
         self.assertLess(r.birth_date.year, 2000)  # ۷۴ بعد از امروز (۲۶) نیست ⇒ ۱۹۷۴

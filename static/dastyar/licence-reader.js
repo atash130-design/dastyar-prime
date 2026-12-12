@@ -56,9 +56,11 @@
     }).then(function (blob) { return createImageBitmap(blob, { imageOrientation: 'from-image' }); })
       .then(function (bmp) { var c = canvasOf(bmp.width, bmp.height); c.getContext('2d').drawImage(bmp, 0, 0); return c; });
   }
-  // بزرگ‌نمایی تا حدود ۲۴۰۰ پیکسل عرض (حداکثر ۳ برابر) و تبدیل به خاکستری با کشیدن کنتراست
+  // اندازه حدود ۲۴۰۰ پیکسل عرض (بزرگ‌نمایی حداکثر ۳ برابر) و تبدیل به خاکستری با کشیدن کنتراست.
+  // عکس گوشی (۱۲ مگاپیکسل، ۴۰۰۰ پیکسل عرض) هم به همین اندازه کوچک می‌شود: متن کارت خوانا می‌ماند و هر بار
+  // خواندن حدود سه برابر سریع‌تر است (روی کامپیوتر کند دفتر، چهار بار خواندن تصویر کامل بیش از حد طول می‌کشید).
   function prepare(src, binary) {
-    var scale = Math.min(Math.max(2400 / src.width, 1), 3);
+    var scale = Math.min(2400 / src.width, 3);
     var c = canvasOf(Math.round(src.width * scale), Math.round(src.height * scale));
     var ctx = c.getContext('2d');
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';

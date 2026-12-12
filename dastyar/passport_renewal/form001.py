@@ -262,7 +262,7 @@ CUSTOMER_SOURCES = {
 
 
 LATIN_NAME_TARGETS = ("first_en", "last_en")
-READING_SOURCE = "خواندن گذرنامه (MRZ، رقم‌های کنترل معتبر)"
+READING_SOURCE = "خواندن گذرنامه"
 
 
 def reading_values(case):
@@ -270,6 +270,8 @@ def reading_values(case):
     مقدارهای قابل‌پیشنهاد از آخرین خواندن معتبر MRZ (cto-answers-9 و ۱۳): فقط وقتی هر پنج رقم کنترل درست باشد.
     نام لاتین عیناً از ردیف اول؛ جنسیت از M/F؛ کد ملی فقط اگر شماره شخصی ۱۰ رقم و رقم کنترل کد ملی درست باشد.
     تاریخ تولد MRZ میلادی است و هرگز به‌عنوان تاریخ شمسی فرم پیشنهاد نمی‌شود (بند ۳۹).
+    متن چاپی (data["viz"]، passport_viz): نام پدر، محل و تاریخ تولد شمسیِ چاپ‌شده، شماره شناسنامه و کد ملی؛
+    فقط مقدارهایی که دو خواندن فارسی رویشان یکی بوده و کنترل‌ها را گذرانده‌اند.
     """
     from dastyar.documents.operations import latest_valid_reading
 
@@ -286,7 +288,16 @@ def reading_values(case):
     personal = (d.get("personal_number") or "").strip()
     if len(personal) == 10 and personal.isdigit() and is_valid_national_id(personal):
         values["national_id"] = personal
+    # متن چاپی گذرنامه (passport_viz): فقط مقدارهایی که دو خواندن روی آن‌ها یکی بوده‌اند. کد ملی MRZ مقدم است.
+    for key, value in (d.get("viz") or {}).items():
+        if key in VIZ_KEYS and value and key not in values:
+            value = normalize(key, value)
+            if value and (key != "national_id" or is_valid_national_id(value)):
+                values[key] = value
     return values
+
+
+VIZ_KEYS = ("father", "father_en", "birth_place", "birth_date", "birth_number", "national_id")
 
 
 LICENCE_SOURCE = "خواندن گواهینامه انتاریو (فقط اگر نشانی هنوز معتبر و به‌روز است تأیید کنید)"
@@ -353,7 +364,7 @@ def suggest(case, data):
 
     قانون دور نهم: همه این‌ها فقط پیشنهادند و بدون تأیید ذخیره نمی‌شوند. نام لاتین فقط از منبع گذرنامه
     می‌آید (واردشده از گذرنامه هنگام تشکیل پرونده، یا خواندن خودکار قدم ۵)؛ هرگز از برگردان نام فارسی
-    ساخته نمی‌شود، و «نام پدر انگلیسی» که منبعی ندارد هیچ‌وقت پیشنهاد نمی‌شود. اگر منبع نباشد، فیلد خالی می‌ماند.
+    ساخته نمی‌شود، و «نام پدر انگلیسی» فقط از برچسب چاپی Father's Name روی خود گذرنامه می‌آید. اگر منبع نباشد، فیلد خالی می‌ماند.
     """
     from dastyar.customers.models import Customer
 
@@ -378,9 +389,12 @@ def suggest(case, data):
             # مقدار تأییدشده بدون اجازه جایگزین نمی‌شود؛ فقط اختلاف نمایش داده می‌شود (بند ۳۲).
             out[key] = {"value": source_value, "source": source_label, "needs_review": True, "conflict": True}
     _apply_reading(case, data, out)
-    if not data.get("issue_place") and data.get("birth_place"):
+    # محل صدور روی گذرنامه چاپ نمی‌شود؛ محل تولد (ذخیره‌شده، یا پیشنهادِ همین خواندن) فقط پیشنهاد قابل‌ویرایش است
+    birth_place = data.get("birth_place") or (
+        out["birth_place"]["value"] if "birth_place" in out and not out["birth_place"]["conflict"] else "")
+    if not data.get("issue_place") and birth_place:
         out["issue_place"] = {
-            "value": data["birth_place"], "source": "محل تولد (پیش‌فرض محل صدور؛ تأیید جداگانه لازم است)",
+            "value": birth_place, "source": "محل تولد (پیش‌فرض محل صدور؛ تأیید جداگانه لازم است)",
             "needs_review": True, "conflict": False,
         }
     if not data.get("form_date"):

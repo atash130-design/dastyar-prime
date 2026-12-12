@@ -351,8 +351,18 @@ def record_mrz_reading(membership, attachment, line1, line2, meta=None, dry_run=
         attempts = max(1, min(int(meta.get("attempts") or 1), 50))
     except (TypeError, ValueError):
         attempts = 1
+    data = result.to_dict()
+    # متن چاپی بالای MRZ (اختیاری): فقط با خواندن معتبر MRZ تحلیل می‌شود و فقط مقدارهای پذیرفته‌شده ذخیره می‌شوند، نه متن خام
+    viz_latin = meta.get("viz_latin")
+    viz_persian = meta.get("viz_persian")
+    if result.valid and (isinstance(viz_latin, str) or isinstance(viz_persian, list)):
+        from . import passport_viz
+
+        persian = [t for t in (viz_persian or [])[:3] if isinstance(t, str)]
+        data["viz"] = passport_viz.parse_viz(viz_latin if isinstance(viz_latin, str) else "", persian,
+                                             mrz_birth_date=result.birth_date)
     reading = DocumentReading.objects.create(
-        case=case, attachment=attachment, kind="mrz", valid=result.valid, data=result.to_dict(), method=method,
+        case=case, attachment=attachment, kind="mrz", valid=result.valid, data=data, method=method,
         confidence=confidence, attempts=attempts, load_ms=_bounded_int(meta.get("load_ms")),
         recognize_ms=_bounded_int(meta.get("recognize_ms")), total_ms=_bounded_int(meta.get("total_ms")),
         client_info=str(meta.get("client_info") or "")[:200], created_by=membership.user,

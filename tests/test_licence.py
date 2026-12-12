@@ -173,3 +173,21 @@ class LicenceServerTests(TestCase):
 def Form001DraftCount(case):
     from dastyar.passport_renewal.models import Form001Draft
     return Form001Draft.objects.filter(case=case).exclude(address="").count()
+
+
+class CardLayoutTests(SimpleTestCase):
+    """متن ستون کناری کارت (مثل «DD/REF») که خواندن یک‌تکه به خط نشانی یا شهر می‌چسباند."""
+
+    def test_postal_code_followed_by_text_from_the_next_column(self):
+        r = parse("AHMADI,", "MARYAM", "1203-45 SAMPLEVIEW CRES", "TORONTO, ON M5V 2T6 5 DD/REF PX4471", "4d NUMBER/NUMERO")
+        self.assertTrue(r.valid, r.errors)
+        self.assertEqual((r.address, r.unit, r.city, r.province, r.postal),
+                         ("1203-45 SAMPLEVIEW CRES", "", "TORONTO", "ON", "M5V 2T6"))
+
+    def test_side_column_line_between_street_and_city_is_not_taken_as_the_street(self):
+        r = parse("NAME/NOM", "AHMADI,", "MARYAM", "1203-45 SAMPLEVIEW CRES", "5 DD/REF PX4471", "TORONTO, ON M5V 2T6")
+        self.assertTrue(r.valid, r.errors)
+        self.assertEqual(r.address, "1203-45 SAMPLEVIEW CRES")
+
+    def test_postal_code_mid_line_needs_the_province_right_before_it(self):
+        self.assertFalse(parse("123 EXAMPLE AVE", "TORONTO M5V 2T6 ON").valid)
