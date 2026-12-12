@@ -128,6 +128,54 @@
     return c;
   }
 
+  // ---------- متن چاپی بالای MRZ (نام پدر، تاریخ و محل تولد، شماره شناسنامه، کد ملی) ----------
+  // فقط بعد از خواندن معتبر MRZ و در همان کلیک. یک خواندن لاتین و دو خواندن جدای فارسی (با دو آماده‌سازی متفاوت)؛
+  // سرور فقط مقداری را می‌پذیرد که دو خواندن فارسی روی آن یکی باشند. خطا در این مرحله خواندن MRZ را خراب نمی‌کند.
+  function topCrop(src, frac, width) {
+    var h = Math.round(src.height * frac);
+    var scale = Math.min(width / src.width, 3);
+    var c = canvasOf(Math.round(src.width * scale), Math.round(h * scale));
+    var ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(src, 0, 0, src.width, h, 0, 0, c.width, c.height);
+    return c;
+  }
+  function readPrinted(w, src) {
+    var out = { viz_latin: '', viz_persian: [] }, fas = null;
+    var upper = function (width, binary) { return enhance(topCrop(src, 0.8, width), binary); };
+    stage('خواندن متن لاتین صفحه مشخصات');
+    return w.setParameters({ tessedit_char_whitelist: '', tessedit_pageseg_mode: '6' })
+      .then(function () { return window.DastyarOcr.recognize(w, upper(2000, false), 'recognize'); })
+      .then(function (res) {
+        out.viz_latin = ((res.data && res.data.text) || '').slice(0, 4000);
+        checkCancel();
+        stage('بارگذاری خواندن فارسی');
+        return window.DastyarOcr.createWorker(staticBase, { lang: 'fas', onStage: function () {}, onProgress: progress,
+                                                          params: { tessedit_pageseg_mode: '6' } });
+      }).then(function (fw) {
+        fas = fw;
+        stage('خواندن متن فارسی صفحه مشخصات (۱ از ۲)');
+        return window.DastyarOcr.recognize(fas, upper(2000, false), 'recognize');
+      }).then(function (res) {
+        out.viz_persian.push(((res.data && res.data.text) || '').slice(0, 4000));
+        checkCancel();
+        stage('خواندن متن فارسی صفحه مشخصات (۲ از ۲)');
+        return window.DastyarOcr.recognize(fas, upper(2600, true), 'recognize');
+      }).then(function (res) {
+        out.viz_persian.push(((res.data && res.data.text) || '').slice(0, 4000));
+        return out;
+      }).catch(function (e) {
+        if (cancelled || (e && e.message === 'CANCELLED')) throw e;
+        return out; // خواندن MRZ معتبر سر جایش می‌ماند؛ فیلدهای متن چاپی خالی می‌مانند
+      }).then(function (result) {
+        if (fas) { try { fas.terminate(); } catch (x) { /* بسته شد */ } }
+        return result;
+      }, function (e) {
+        if (fas) { try { fas.terminate(); } catch (x) { /* بسته شد */ } }
+        throw e;
+      });
+  }
+
   // ---------- PDF: اول متن داخل PDF، بعد تصویر ----------
   function pdfPage() {
     return import(staticBase + 'pdfjs/pdf.min.mjs').then(function (pdfjs) {
@@ -202,7 +250,7 @@
 
   // ---------- جریان اصلی ----------
   function finishOk(j, meta) {
-    say('✓ خوانده شد؛ رقم‌های کنترل MRZ درست است. مقدارها به‌عنوان پیشنهاد در فرم می‌آیند (زمان کل ' +
+    say('✓ خوانده شد. مقدارها به‌عنوان پیشنهاد در فرم می‌آیند و تا تأیید شما ذخیره نمی‌شوند (زمان کل ' +
         sec(meta.total_ms) + ' ثانیه). در حال بارگذاری صفحه…', 'ok');
     setRunning(false);
     setTimeout(function () { window.location.reload(); }, 900);
@@ -252,7 +300,7 @@
           checkCancel();
           if (i >= plan.length) return 'FAIL';
           var step = plan[i++], t1 = performance.now();
-          stage('خواندن ردیف‌های MRZ (تلاش ' + fa(i) + ' از ' + fa(plan.length) + ')');
+          stage('خواندن گذرنامه (تلاش ' + fa(i) + ' از ' + fa(plan.length) + ')');
           var canvas = enhance(bottomCrop(source, step[0], 2000), step[1]);
           return window.DastyarOcr.recognize(w, canvas, 'recognize').then(function (res) {
             recognizeMs += Math.round(performance.now() - t1);
@@ -263,7 +311,9 @@
             lastLines = lines;
             return send(lines, { dry_run: true }).then(function (j) {
               if (!j.valid) return next();
-              return send(lines, meta()).then(function (saved) { finishOk(saved, meta()); return 'OK'; });
+              return readPrinted(w, source).then(function (printed) {
+                return send(lines, meta(printed));
+              }).then(function (saved) { finishOk(saved, meta()); return 'OK'; });
             });
           });
         }
@@ -273,11 +323,11 @@
       if (outcome === 'FAIL') {
         // ثبت نتیجه ناموفق (برای اندازه‌گیری)، بدون پیام و بدون پیشنهاد؛ فایل و تصویر دست‌نخورده می‌ماند
         var finish = function () {
-          say('گذرنامه با اطمینان کافی خوانده نشد: رقم‌های کنترل MRZ درست درنیامد. فیلدها خالی ماندند. دوباره تلاش کنید (تصویر واضح‌تر یا کامل‌تر) یا اطلاعات را دستی وارد کنید.', 'bad');
+          say('گذرنامه با اطمینان کافی خوانده نشد. فیلدها خالی ماندند. دوباره تلاش کنید (تصویر واضح‌تر یا کامل‌تر) یا اطلاعات را دستی وارد کنید.', 'bad');
           setRunning(false);
         };
         if (lastLines) { return send(lastLines, meta({ quiet: true })).then(finish, finish); }
-        say('در تصویر دو ردیف MRZ پیدا نشد. مطمئن شوید کل صفحه مشخصات گذرنامه با ردیف‌های پایین دیده می‌شود. فیلدها خالی ماندند؛ دستی وارد کنید.', 'bad');
+        say('گذرنامه خوانده نشد. مطمئن شوید کل صفحه مشخصات گذرنامه، با دو ردیف حروف پایین صفحه، در تصویر دیده می‌شود. فیلدها خالی ماندند؛ دستی وارد کنید.', 'bad');
         setRunning(false);
       }
     }).catch(function (e) {

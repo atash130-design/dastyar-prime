@@ -161,7 +161,7 @@ class ReaderInTheRealBrowserTests(StaticLiveServerTestCase):
         self.assertGreaterEqual(len(posts), 1)
         for r in posts:
             self.assertIn("application/json", r["contentType"])
-            self.assertLess(r["postLen"], 2000, "فقط دو ردیف متن MRZ؛ نه تصویر")
+            self.assertLess(r["postLen"], 20000, "فقط متن خوانده‌شده؛ نه تصویر")
         self.assertFalse([r for r in out["requests"] if r["method"] == "POST" and "/reading/" not in r["url"]
                           and "/login/" not in r["url"]])
         # موتور از خود اپ آمد

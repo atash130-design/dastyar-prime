@@ -140,10 +140,13 @@ def form001_panel(request, membership, case):
     if viewer is None and attachments:
         viewer = attachments[0]
     # تصویر گذرنامه کنار فیلدها: فقط بلوک اطلاعات (cto-answers-10)
-    info_region, info_default = None, False
+    # «کل صفحه» (?page=full): تصویر کامل کنار فرم، با کشیدن بالا و پایین؛ پیش‌فرض همان بلوک اطلاعات است
+    info_region, info_default, full_page, has_info_block = None, False, request.GET.get("page") == "full", False
     if viewer is not None and viewer.case_document.item.code in form001.INFO_BLOCK_ITEMS:
-        info_default = not viewer.focus_region
-        info_region = viewer.focus_region or form001.DEFAULT_INFO_REGION
+        has_info_block = True
+        if not full_page:
+            info_default = not viewer.focus_region
+            info_region = viewer.focus_region or form001.DEFAULT_INFO_REGION
     labels = {f.key: f.label for f in form001.FIELDS}
     return "passport_renewal/form001.html", {
         "f1": {
@@ -165,6 +168,8 @@ def form001_panel(request, membership, case):
             "licence": _licence_context(request, membership, case),
             "info_region": info_region,
             "info_region_default": info_default,
+            "full_page": full_page and has_info_block,
+            "has_info_block": has_info_block,
             "info_region_json": json.dumps(info_region) if info_region else "",
             "versions": ops.versions(membership, case),
             "crops": ops.Form001Draft._meta.get_field("residence_image_crop").choices,

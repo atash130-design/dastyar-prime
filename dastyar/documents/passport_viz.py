@@ -1,0 +1,154 @@
+"""
+خواندن متن چاپی صفحه مشخصات گذرنامه (بخش قابل‌خواندن بالای MRZ) — فقط پیشنهاد.
+
+جواب CTO دور ۱۳، سؤال ۳: متن لاتین خوانده می‌شود؛ OCR فارسی فقط «پیشنهاد کمکی» می‌دهد و هرگز بدون تأیید
+ذخیره نمی‌شود. مرورگر متن خام را می‌فرستد؛ این ماژول تحلیل می‌کند و فقط مقدارهای پذیرفته‌شده ذخیره می‌شوند.
+
+قواعد (حدس ممنوع):
+- هر مقدار فقط از کنار برچسب چاپی خودش برداشته می‌شود و باید در آن خواندن یکتا باشد.
+- مقدار فارسی (نام پدر، محل تولد، شماره شناسنامه، کد ملی) فقط وقتی پیشنهاد می‌شود که دو خواندن جداگانه فارسی
+  دقیقاً یک مقدار بدهند. اگر یکی چیزی نخواند یا دو خواندن فرق کنند، فیلد خالی می‌ماند.
+- کد ملی علاوه بر آن باید رقم کنترل درست داشته باشد.
+- تاریخ تولد همان تاریخ شمسی چاپ‌شده است، نه تبدیل خودکار تاریخ MRZ (بند ۳۹ و ۲۵۳ چک‌لیست). فقط وقتی پیشنهاد
+  می‌شود که دست‌کم یک خواندن فارسی دقیقاً با تاریخ تولد MRZ (رقم کنترل درست) بخواند؛ در غیر این صورت خالی می‌ماند.
+- نام پدر لاتین فقط از برچسب «Father's Name» و فقط با حروف A تا Z.
+"""
+
+import re
+
+from dastyar.core import jalali
+from dastyar.core.digits import to_latin
+from dastyar.customers.validators import is_valid_national_id
+
+_MAX_TEXT = 6000
+
+_FA_FATHER = r"نام[\s‌]*پدر"
+_FA_BIRTH_PLACE = r"محل[\s‌]*تولد"
+_FA_BIRTH_DATE = r"تاریخ[\s‌]*تولد"
+_FA_BIRTH_NUMBER = r"شماره[\s‌]*(?:ی|ٔ)?[\s‌]*شناسنامه"
+_FA_NATIONAL_ID = r"(?:کد|شماره)[\s‌]*(?:ی|ٔ)?[\s‌]*ملی"
+_EN_FATHER = r"FATHER['’`]?S?\s*NAME"
+
+_PERSIAN_WORD = re.compile(r"^[؀-ۿ‌ ]{2,40}$")
+_LABEL_WORDS = re.compile(r"^(?:نام|پدر|تولد|محل|تاریخ|شماره|ملی|کد)(?:\s|$)")
+
+
+def _clean(text):
+    text = (text or "")[:_MAX_TEXT]
+    text = text.replace("ي", "ی").replace("ك", "ک").replace("ـ", "")
+    text = re.sub(r"[‎‏‪-‮⁦-⁩]", "", text)
+    return [re.sub(r"\s+", " ", line).strip() for line in text.splitlines() if line.strip()]
+
+
+def _labelled(lines, label, parse):
+    """
+    مقدار کنار برچسب. فقط «اولین تکه» بعد از برچسب برداشته می‌شود (یا آخرین تکه قبل از آن، چون OCR ترتیب
+    راست‌به‌چپ را گاهی برعکس می‌دهد)؛ بقیه سطر، که معمولاً متن ستون دیگر صفحه است، کنار گذاشته می‌شود.
+    مقدار فقط اگر در آن خواندن یکتا باشد پذیرفته می‌شود.
+    """
+    after = re.compile(rf"(?:^|\s)(?:{label})\s*[:：\-]?\s*(.+)$", re.I)
+    before = re.compile(rf"^(.+?)\s*[:：\-]?\s*(?:{label})\s*[:：]?$", re.I)
+    found = set()
+    for line in lines:
+        for pattern, at_start in ((after, True), (before, False)):
+            m = pattern.search(line)
+            if m:
+                value = parse(m.group(1).strip(" :：-"), at_start)
+                if value:
+                    found.add(value)
+    return found.pop() if len(found) == 1 else None
+
+
+def _token(regex, text, at_start):
+    m = re.search(rf"^(?:{regex})(?=\s|$)" if at_start else rf"(?:^|(?<=\s))(?:{regex})$", text)
+    return m.group(0) if m else None
+
+
+# حروف فارسی بدون رقم (رقم‌های فارسی هم در همان بلوک یونیکد هستند)
+_FA_LETTERS = "[\u0621-\u063A\u0641-\u064A\u067E\u0686\u0698\u06A9\u06AF\u06CC\u200c]+"
+
+
+def _persian_name(value, at_start=True):
+    value = _token(rf"{_FA_LETTERS}(?: {_FA_LETTERS}){{0,2}}", re.sub(r"\s+", " ", value).strip(), at_start)
+    if not value or len(value) < 2 or _LABEL_WORDS.match(value):
+        return None
+    return value
+
+
+def _digits(value, lo, hi, at_start=True):
+    token = _token(r"\d+", to_latin(value).strip(), at_start)
+    return token if token and lo <= len(token) <= hi else None
+
+
+def _national_id(value, at_start=True):
+    # OCR فارسی گروه‌های «۰۰۱-۲۳۴۵۶۷-۹» را گاهی برعکس می‌دهد؛ فقط وقتی هر دو جداکننده و الگوی ۱-۶-۳ مانده باشد برگردانده می‌شود
+    latin = to_latin(value).strip()
+    sep = r"\s*[-–—]\s*"
+    grouped = _token(rf"\d{{3}}{sep}\d{{6}}{sep}\d", latin, at_start)
+    rev = _token(rf"\d{sep}\d{{6}}{sep}\d{{3}}", latin, at_start)
+    plain = _token(r"\d{10}", latin, at_start)
+    number = None
+    if grouped:
+        number = re.sub(r"\D", "", grouped)
+    elif rev:
+        g = re.findall(r"\d+", rev)
+        number = g[2] + g[1] + g[0]
+    elif plain:
+        number = plain
+    return number if number and is_valid_national_id(number) else None
+
+
+def _shamsi(value, at_start=True):
+    token = _token(r"\d{4}\s*[/.\-]\s*\d{1,2}\s*[/.\-]\s*\d{1,2}", to_latin(value).strip(), at_start)
+    if not token:
+        return None
+    y, mo, d = (int(x) for x in re.findall(r"\d+", token))
+    if not (1280 <= y <= 1500 and jalali.is_valid_jalali(y, mo, d)):
+        return None
+    return f"{y:04d}/{mo:02d}/{d:02d}"
+
+
+def _latin_name(value, at_start=True):
+    # فقط کلمه‌های تمام‌حرف‌بزرگ A تا Z؛ اولین کلمه‌ای که این‌طور نباشد (متن ستون فارسی) پایان نام است
+    token = _token(r"[A-Z][A-Z'\-]+(?: [A-Z][A-Z'\-]+){0,3}", re.sub(r"\s+", " ", value).strip(), at_start)
+    if not token or re.search(r"\b(?:NAME|SURNAME|DATE|SEX|PLACE)\b", token):
+        return None
+    return token
+
+
+def _persian_values(text):
+    lines = _clean(text)
+    return {
+        "father": _labelled(lines, _FA_FATHER, _persian_name),
+        "birth_place": _labelled(lines, _FA_BIRTH_PLACE, _persian_name),
+        "birth_date": _labelled(lines, _FA_BIRTH_DATE, _shamsi),
+        "birth_number": _labelled(lines, _FA_BIRTH_NUMBER, lambda v, a: _digits(v, 1, 10, a)),
+        "national_id": _labelled(lines, _FA_NATIONAL_ID, _national_id),
+    }
+
+
+def parse_viz(latin_text, persian_texts, mrz_birth_date=None):
+    """
+    خروجی: dict فقط با مقدارهای پذیرفته‌شده (کلیدهای فرم ۰۰۱: father، father_en، birth_place، birth_date،
+    birth_number، national_id). mrz_birth_date: تاریخ میلادی MRZ با رقم کنترل درست، فقط برای کنترل.
+    """
+    values = {}
+    father_en = _labelled(_clean(latin_text), _EN_FATHER, _latin_name)
+    if father_en:
+        values["father_en"] = father_en
+
+    reads = [_persian_values(t) for t in (persian_texts or [])[:3]]
+    if len(reads) >= 2:
+        for key in ("father", "birth_place", "birth_number", "national_id"):
+            seen = [r[key] for r in reads]
+            if seen[0] and all(v == seen[0] for v in seen):
+                values[key] = seen[0]
+
+    # تاریخ تولد: همان تاریخ شمسیِ چاپ‌شده، فقط اگر دقیقاً با تاریخ تولد گذرنامه (رقم کنترل درست) بخواند.
+    # چون دو منبع مستقل (چاپ و ردیف ماشینی) هم را تأیید می‌کنند، یک خواندن فارسی کافی است؛ بدون تاریخ کنترل، پیشنهادی نیست.
+    if mrz_birth_date is not None:
+        y, m, d = jalali.gregorian_to_jalali(mrz_birth_date.year, mrz_birth_date.month, mrz_birth_date.day)
+        expected = f"{y:04d}/{m:02d}/{d:02d}"
+        if any(r["birth_date"] == expected for r in reads):
+            values["birth_date"] = expected
+    return values

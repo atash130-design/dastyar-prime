@@ -77,6 +77,10 @@ def _split_unit(line):
     return line, ""
 
 
+_POSTAL_ANY = re.compile(r"(?<![A-Z0-9])([A-Z0-9]{3})\s?([A-Z0-9]{3})(?![A-Z0-9])")
+_PROVINCE_BEFORE = re.compile(r"[ ,][O0]N[ ,]*$")
+
+
 def _find_postal(lines):
     """آخرین خطی که با کد پستی معتبر تمام می‌شود: (شماره خط، متن قبل از کد، کد)."""
     for i in range(len(lines) - 1, -1, -1):
@@ -86,7 +90,29 @@ def _find_postal(lines):
         postal = fix_postal(m.group(1), m.group(2))
         if postal:
             return i, lines[i][:m.start()].strip(" ,"), postal
+    # روی کارت واقعی، خواندن یک‌تکه گاهی متن ستون کناری (مثل «DD/REF») را به ته همان خط می‌چسباند.
+    # پس کد پستی وسط خط هم پذیرفته می‌شود، ولی فقط وقتی درست بعد از «ON» آمده باشد؛ متن بعدش دور ریخته می‌شود.
+    for i in range(len(lines) - 1, -1, -1):
+        for m in _POSTAL_ANY.finditer(lines[i]):
+            before = lines[i][:m.start()]
+            postal = fix_postal(m.group(1), m.group(2))
+            if postal and _PROVINCE_BEFORE.search(" " + before):
+                return i, before.strip(" ,"), postal
     return None
+
+
+_LABEL_LINE = re.compile(r"/")  # برچسب‌های دوزبانه کارت (NAME/NOM، DD/REF، ...) هیچ‌وقت خط نشانی نیستند
+_STREET_START = re.compile(r"^(?:\d|#|" + _UNIT_WORDS + r")")
+
+
+def _street_index(lines, city_idx):
+    """نزدیک‌ترین خط بالای شهر که شبیه نشانی است؛ خط برچسب یا متن ستون کناری رد می‌شود (حداکثر سه خط بالاتر)."""
+    for i in range(city_idx - 1, max(-1, city_idx - 4), -1):
+        line = lines[i]
+        if _LABEL_LINE.search(line) or not _STREET_START.match(line):
+            continue
+        return i
+    return city_idx - 1
 
 
 def _birth_date(lines):
@@ -130,7 +156,7 @@ def parse_licence_text(text):
         return result
     result.province, result.city = "ON", city
     # نشانی: خط بالای شهر؛ اگر آن خط فقط واحد باشد، خیابان خط بالاترِ آن است
-    street_idx = city_idx - 1
+    street_idx = _street_index(lines, city_idx)
     if street_idx < 0:
         result.errors.append("خط نشانی خیابان پیدا نشد.")
         return result
