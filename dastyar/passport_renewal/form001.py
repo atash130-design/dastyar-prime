@@ -7,6 +7,7 @@
 """
 
 import re
+from datetime import date
 
 from django.core.validators import validate_email
 from django.core.exceptions import ValidationError
@@ -38,7 +39,9 @@ FIELDS = (
     FieldSpec("father_en", "Father's Name (انگلیسی)", "identity", ltr=True),
     FieldSpec("national_id", "کد ملی", "identity", ltr=True, numeric=True),
     FieldSpec("birth_number", "شماره شناسنامه", "identity", ltr=True, numeric=True),
-    FieldSpec("birth_date", "تاریخ تولد (شمسی)", "identity", ltr=True, help="سال/ماه/روز، مثل ۱۳۶۵/۰۴/۲۱", numeric=True),
+    FieldSpec("birth_date", "تاریخ تولد (شمسی)", "identity", ltr=True, help="سال/ماه/روز، مثل ۱۳۶۵/۰۴/۲۱. تاریخ تولد را ذخیره و بررسی کنید؛ برای متقاضی زیر ۱۸ سال، نام کامل یکی از والدین درخواست می‌شود.", numeric=True),
+    FieldSpec("parent_declarant_name", "نام و نام خانوادگی یکی از والدین", "identity",
+              help="برای متقاضی زیر ۱۸ سال، نام کامل والدی را بنویسید که فرم را امضا می‌کند."),
     FieldSpec("birth_place", "محل تولد", "identity"),
     FieldSpec("issue_place", "محل صدور", "identity"),
     FieldSpec("gender", "جنسیت", "identity", choices=Gender.choices),
@@ -73,9 +76,24 @@ LATIN_BOX_COUNT = 20  # تعداد خانه‌های هر ردیف نام لات
 LATIN_MAX_LETTERS = 45
 
 
+def is_minor(data, today=None):
+    """True if under 18, False if adult, None if no valid date is available."""
+    today = today or timezone.localdate()
+    parts = parse_shamsi(data.get("birth_date") or "")
+    if not parts or not 1280 <= parts[0] <= 1600 or not jalali.is_valid_jalali(*parts):
+        return None
+    birth = date(*jalali.jalali_to_gregorian(*parts))
+    if birth > today:
+        return None
+    age = today.year - birth.year - ((today.month, today.day) < (birth.month, birth.day))
+    return age < 18
+
+
 def visible_fields(data):
     """فیلدهای شرطی (بند ۳۷). فیلد پنهان مقدارش حفظ می‌شود ولی در فرم و نسخه نمی‌آید."""
     hidden = set()
+    if is_minor(data) is not True:
+        hidden.add("parent_declarant_name")
     if data.get("gender") != Gender.MALE:
         hidden.add("military")
     if data.get("residence_type") != ResidenceType.OTHER:
@@ -181,6 +199,9 @@ def validate(data):
     if birth and exit_ and "birth_date" not in errors and "last_exit_date" not in errors and exit_ < birth:
         errors["last_exit_date"] = "تاریخ خروج نمی‌تواند پیش از تاریخ تولد باشد."
 
+    if "parent_declarant_name" in visible and len(value("parent_declarant_name")) > 120:
+        errors["parent_declarant_name"] = "نام کامل والد نمی‌تواند بیش از ۱۲۰ حرف باشد."
+
     if value("national_id") and not is_valid_national_id(value("national_id")):
         errors["national_id"] = "کد ملی معتبر نیست (رقم کنترل نادرست است یا ۱۰ رقم نیست)."
     if value("birth_number") and not value("birth_number").isdigit():
@@ -219,6 +240,7 @@ def validate(data):
 def required_missing(data, confirmed_blank=()):
     """فیلدهای اجباری قابل مشاهده که خالی‌اند و خالی‌ماندنشان تأیید نشده."""
     visible = set(visible_fields(data))
+    confirmed_blank = set(confirmed_blank) - {"birth_date", "parent_declarant_name"}
     return [
         f.key for f in FIELDS
         if f.key in visible and f.required and not (data.get(f.key) or "").strip() and f.key not in confirmed_blank
