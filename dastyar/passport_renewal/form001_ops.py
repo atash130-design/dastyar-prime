@@ -72,6 +72,8 @@ def save_draft(membership, case, submitted):
             if key not in submitted:
                 continue
             new = form001.normalize(key, submitted[key])
+            if key == "parent_declarant_name" and len(new) > 120:
+                raise ValidationError("نام کامل والد نمی‌تواند بیش از ۱۲۰ حرف باشد.")
             if getattr(draft, key) != new:
                 setattr(draft, key, new)
                 changed.append(key)
@@ -195,6 +197,8 @@ def set_confirmed_blank(membership, case, key, confirmed):
     _require_approver(membership, case)
     if key not in form001.FIELD_KEYS:
         raise ValidationError("فیلد نامعتبر است.")
+    if confirmed and key in {"birth_date", "parent_declarant_name"}:
+        raise ValidationError("برای تعیین نام اظهارکننده نمی‌توان این فیلد را خالی تأیید کرد.")
     draft = Form001Draft.objects.get_or_create(case=case)[0]
     if confirmed:
         if getattr(draft, key):
@@ -260,6 +264,12 @@ def snapshot(draft):
     data = data_of(draft)
     visible = form001.visible_fields(data)
     values = {k: data[k] for k in visible}
+    age_state = form001.is_minor(data)
+    if age_state is not False or "birth_date" in draft.needs_review:
+        values["bottom_declaration_name"] = (
+            values.get("parent_declarant_name", "")
+            if age_state is True and "birth_date" not in draft.needs_review else ""
+        )
     if values.get("last_exit_border") == borders.OTHER:
         values["last_exit_border_printed"] = values.get("last_exit_border_other", "")
     elif "last_exit_border" in values:
