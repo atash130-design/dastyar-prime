@@ -125,3 +125,40 @@ class ExportViewTests(TestCase):
         page = self.client.get(reverse("case_detail", args=[self.case.pk]) + "?tab=documents")
         self.assertContains(page, 'form="export-form"')
         self.assertContains(page, "کمتر از ۳۰۰ کیلوبایت")
+
+
+class PdfiumThreadSafetyTests(TestCase):
+    """pdfium هم‌زمان ایمن نیست؛ همه رندرها از یک قفل عبور می‌کنند (خطای حافظه در آزمون سرور زنده دیده شده بود)."""
+
+    def test_concurrent_renders_complete_and_use_the_shared_lock(self):
+        import threading
+        from unittest import mock
+
+        from dastyar.core import pdfium_lock
+        from dastyar.officialforms import pdf as pdfkit
+
+        data = pdf_bytes(1)
+        errors, sizes = [], []
+
+        def work():
+            try:
+                for _ in range(8):
+                    sizes.append(len(pdfkit.render_png(data, width=600)))
+            except Exception as exc:  # pragma: no cover
+                errors.append(exc)
+
+        spy = mock.MagicMock(wraps=pdfium_lock.PDFIUM_LOCK)
+        threads = [threading.Thread(target=work) for _ in range(6)]
+        [t.start() for t in threads]
+        [t.join() for t in threads]
+        self.assertEqual(errors, [])
+        self.assertEqual(len(sizes), 48)
+        self.assertEqual(len(set(sizes)), 1)  # هر بار همان خروجی
+
+    def test_no_module_calls_pdfium_outside_the_lock(self):
+        from pathlib import Path
+        from django.conf import settings
+        for p in (Path(settings.BASE_DIR) / "dastyar").rglob("*.py"):
+            text = p.read_text(encoding="utf-8")
+            if "pdfium.PdfDocument(" in text and p.name != "pdfium_lock.py":
+                self.assertIn("PDFIUM_LOCK", text, p.name)

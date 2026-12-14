@@ -65,6 +65,7 @@ class Form001Draft(models.Model):
     father_en = models.CharField("نام پدر (انگلیسی)", max_length=100, blank=True)
     national_id = models.CharField("کد ملی", max_length=10, blank=True)
     birth_number = models.CharField("شماره شناسنامه", max_length=20, blank=True)
+    parent_declarant_name = models.CharField("نام کامل والد برای اظهار پایین فرم", max_length=120, blank=True)
     birth_date = models.CharField("تاریخ تولد (شمسی)", max_length=10, blank=True)
     birth_place = models.CharField("محل تولد", max_length=100, blank=True)
     issue_place = models.CharField("محل صدور", max_length=100, blank=True)

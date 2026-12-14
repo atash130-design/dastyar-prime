@@ -124,12 +124,15 @@ def merge_overlay(template_path, overlay_pdf_bytes):
 def render_png(pdf_bytes, width=1100, page_index=0):
     import pypdfium2 as pdfium
 
-    pdf = pdfium.PdfDocument(pdf_bytes)
-    try:
-        page = pdf[page_index]
-        image = page.render(scale=width / page.get_width()).to_pil()
-        out = io.BytesIO()
-        image.save(out, "PNG", optimize=True)
-        return out.getvalue()
-    finally:
-        pdf.close()
+    from dastyar.core.pdfium_lock import PDFIUM_LOCK
+
+    with PDFIUM_LOCK:  # pdfium هم‌زمان ایمن نیست
+        pdf = pdfium.PdfDocument(pdf_bytes)
+        try:
+            page = pdf[page_index]
+            image = page.render(scale=width / page.get_width()).to_pil()
+        finally:
+            pdf.close()
+    out = io.BytesIO()
+    image.save(out, "PNG", optimize=True)
+    return out.getvalue()

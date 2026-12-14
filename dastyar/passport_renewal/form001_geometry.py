@@ -21,15 +21,18 @@ def render_area(source):
     """رندر ناحیه نام‌ها؛ source مسیر فایل PDF یا بایت‌های PDF است."""
     import pypdfium2 as pdfium
 
+    from dastyar.core.pdfium_lock import PDFIUM_LOCK
+
     left, bottom, right, top = AREA
-    pdf = pdfium.PdfDocument(bytes(source) if isinstance(source, (bytes, bytearray)) else str(source))
-    try:
-        page = pdf[0]
-        image = page.render(
-            scale=SCALE, crop=(left, bottom, 612 - right, 792 - top), rev_byteorder=False,
-        ).to_pil()
-    finally:
-        pdf.close()
+    with PDFIUM_LOCK:  # pdfium هم‌زمان ایمن نیست
+        pdf = pdfium.PdfDocument(bytes(source) if isinstance(source, (bytes, bytearray)) else str(source))
+        try:
+            page = pdf[0]
+            image = page.render(
+                scale=SCALE, crop=(left, bottom, 612 - right, 792 - top), rev_byteorder=False,
+            ).to_pil()
+        finally:
+            pdf.close()
     return image.convert("L")
 
 

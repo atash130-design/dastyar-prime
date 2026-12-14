@@ -48,16 +48,12 @@ def pages_as_jpeg(stored_file):
     """فهرست (شماره صفحه، بایت‌های JPG) برای یک فایل: تصویر ← یک صفحه؛ PDF ← هر صفحه جدا."""
     if stored_file.is_pdf:
         count = preview.page_count(stored_file)
-        pdf = preview._open_pdf(stored_file)
-        try:
-            out = []
-            for i in range(count):
-                page = pdf[i]
-                image = page.render(scale=START_LONG_EDGE / max(page.get_width(), page.get_height())).to_pil()
-                out.append((i + 1, compress_to_jpeg(image)))
-            return out
-        finally:
-            pdf.close()
+        out = []
+        for i in range(count):
+            # رندر هر صفحه زیر قفل pdfium؛ فشرده‌سازی بیرون از قفل
+            image = preview.render_pdf_page_image(stored_file, i, width=START_LONG_EDGE)
+            out.append((i + 1, compress_to_jpeg(image)))
+        return out
     with stored_file.working_file.open("rb") as fh:
         try:
             image = Image.open(fh)

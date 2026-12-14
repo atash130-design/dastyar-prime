@@ -96,7 +96,7 @@
           {% endif %}
           {% if f1.can_approve %}
             {% if row.needs_review %}<button class="small" form="f1-review" name="key" value="{{ row.spec.key }}">تأیید این مقدار</button>{% endif %}
-            {% if row.spec.required and not row.value %}
+            {% if row.spec.required and not row.value and row.spec.key != "birth_date" and row.spec.key != "parent_declarant_name" %}
               {% if row.blank_confirmed %}<button class="small" form="f1-blank-off" name="key" value="{{ row.spec.key }}">لغو تأیید خالی‌ماندن</button>
               {% else %}<button class="small" form="f1-blank-on" name="key" value="{{ row.spec.key }}">تأیید خالی‌ماندن</button>{% endif %}
             {% endif %}
