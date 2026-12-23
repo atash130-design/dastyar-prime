@@ -23,6 +23,8 @@
   var staticBase = root.getAttribute('data-static'); // مثل /static/dastyar/ocr/
   var csrf = root.getAttribute('data-csrf');
   var isPdf = root.getAttribute('data-is-pdf') === '1';
+  // متن چاپی (فارسی و لاتین) روی سرور خوانده می‌شود؛ مرورگر فقط دو ردیف MRZ را می‌خواند (تصمیم ۱۴ دسامبر)
+  var serverPrinted = root.getAttribute('data-server-printed') === '1';
 
   var PERSIAN = '۰۱۲۳۴۵۶۷۸۹';
   function fa(n) { return String(n).replace(/[0-9]/g, function (d) { return PERSIAN[d]; }); }
@@ -311,7 +313,9 @@
             lastLines = lines;
             return send(lines, { dry_run: true }).then(function (j) {
               if (!j.valid) return next();
-              return readPrinted(w, source).then(function (printed) {
+              if (serverPrinted) stage('خواندن متن فارسی صفحه مشخصات روی سرور');
+              var printedStep = serverPrinted ? Promise.resolve({}) : readPrinted(w, source);
+              return printedStep.then(function (printed) {
                 return send(lines, meta(printed));
               }).then(function (saved) { finishOk(saved, meta()); return 'OK'; });
             });

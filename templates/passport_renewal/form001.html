@@ -155,9 +155,13 @@
       <a class="muted" href="{% url 'attachment_preview' case.pk f1.viewer.pk %}">باز کردن تصویر کامل مدرک</a>
       {% if f1.reader %}
       <section class="reader" data-passport-reader data-image-url="{{ f1.reader.image_url }}" data-post-url="{{ f1.reader.post_url }}"
-               data-static="{% static 'dastyar/ocr/' %}" data-csrf="{{ csrf_token }}" data-is-pdf="{% if f1.reader.is_pdf %}1{% else %}0{% endif %}">
+               data-static="{% static 'dastyar/ocr/' %}" data-csrf="{{ csrf_token }}" data-is-pdf="{% if f1.reader.is_pdf %}1{% else %}0{% endif %}" data-server-printed="{% if f1.reader.server_printed %}1{% else %}0{% endif %}">
         <h3>خواندن اطلاعات گذرنامه</h3>
+        {% if f1.reader.server_printed %}
+        <p class="muted">دو ردیف پایین صفحه روی همین دستگاه خوانده می‌شود؛ متن فارسی چاپی (نام پدر، تاریخ و محل تولد، شماره شناسنامه، کد ملی) روی سرور خود دستیار من خوانده می‌شود و تصویر به جای دیگری نمی‌رود. مقدارها فقط به‌صورت پیشنهاد می‌آیند؛ بدون تأیید شما چیزی ذخیره نمی‌شود. اگر نخواند، فیلدها خالی می‌مانند.</p>
+        {% else %}
         <p class="muted">خواندن <strong>روی همین دستگاه</strong> انجام می‌شود؛ تصویر از این دستگاه بیرون نمی‌رود. مقدارها فقط به‌صورت پیشنهاد می‌آیند؛ بدون تأیید شما چیزی ذخیره نمی‌شود. اگر نخواند، فیلدها خالی می‌مانند.</p>
+        {% endif %}
         <div class="actions">
           <button type="button" class="primary" data-reader-start>خواندن گذرنامه</button>
           <button type="button" data-reader-cancel hidden>لغو</button>

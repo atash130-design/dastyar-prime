@@ -355,12 +355,21 @@ def record_mrz_reading(membership, attachment, line1, line2, meta=None, dry_run=
     # متن چاپی بالای MRZ (اختیاری): فقط با خواندن معتبر MRZ تحلیل می‌شود و فقط مقدارهای پذیرفته‌شده ذخیره می‌شوند، نه متن خام
     viz_latin = meta.get("viz_latin")
     viz_persian = meta.get("viz_persian")
+    viz_source = "browser"
+    if result.valid:
+        # تصمیم ۱۴ دسامبر: متن چاپی روی سرور خوانده می‌شود؛ متن مرورگر فقط وقتی به کار می‌رود که سرور نتواند
+        from . import passport_ocr
+
+        server = passport_ocr.read_printed(attachment.stored_file)
+        if server is not None:
+            viz_latin, viz_persian, viz_source = server["viz_latin"], server["viz_persian"], "server"
     if result.valid and (isinstance(viz_latin, str) or isinstance(viz_persian, list)):
         from . import passport_viz
 
         persian = [t for t in (viz_persian or [])[:3] if isinstance(t, str)]
         data["viz"] = passport_viz.parse_viz(viz_latin if isinstance(viz_latin, str) else "", persian,
                                              mrz_birth_date=result.birth_date)
+        data["viz_source"] = viz_source
     reading = DocumentReading.objects.create(
         case=case, attachment=attachment, kind="mrz", valid=result.valid, data=data, method=method,
         confidence=confidence, attempts=attempts, load_ms=_bounded_int(meta.get("load_ms")),

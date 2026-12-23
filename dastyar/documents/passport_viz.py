@@ -6,8 +6,8 @@
 
 قواعد (حدس ممنوع):
 - هر مقدار فقط از کنار برچسب چاپی خودش برداشته می‌شود و باید در آن خواندن یکتا باشد.
-- مقدار فارسی (نام پدر، محل تولد، شماره شناسنامه، کد ملی) فقط وقتی پیشنهاد می‌شود که دو خواندن جداگانه فارسی
-  دقیقاً یک مقدار بدهند. اگر یکی چیزی نخواند یا دو خواندن فرق کنند، فیلد خالی می‌ماند.
+- مقدار فارسی (نام پدر، محل تولد، شماره شناسنامه، کد ملی) فقط وقتی پیشنهاد می‌شود که دست‌کم دو خواندن جداگانه
+  فارسی دقیقاً یک مقدار بدهند و هیچ خواندنی مقدار دیگری نداده باشد. اگر خواندن‌ها فرق کنند، فیلد خالی می‌ماند.
 - کد ملی علاوه بر آن باید رقم کنترل درست داشته باشد.
 - تاریخ تولد همان تاریخ شمسی چاپ‌شده است، نه تبدیل خودکار تاریخ MRZ (بند ۳۹ و ۲۵۳ چک‌لیست). فقط وقتی پیشنهاد
   می‌شود که دست‌کم یک خواندن فارسی دقیقاً با تاریخ تولد MRZ (رقم کنترل درست) بخواند؛ در غیر این صورت خالی می‌ماند.
@@ -25,6 +25,8 @@ _MAX_TEXT = 6000
 _FA_FATHER = r"نام[\s‌]*پدر"
 _FA_BIRTH_PLACE = r"محل[\s‌]*تولد"
 _FA_BIRTH_DATE = r"تاریخ[\s‌]*تولد"
+# گذرنامه‌های جدید هر دو را در یک سطر دارند: «تاریخ و محل تولد: ۱۳۶۹/۰۲/۳۰ - تهران»
+_FA_BIRTH_BOTH = r"تاریخ[\s‌]*و[\s‌]*محل[\s‌]*تولد"
 _FA_BIRTH_NUMBER = r"شماره[\s‌]*(?:ی|ٔ)?[\s‌]*شناسنامه"
 _FA_NATIONAL_ID = r"(?:کد|شماره)[\s‌]*(?:ی|ٔ)?[\s‌]*ملی"
 _EN_FATHER = r"FATHER['’`]?S?\s*NAME"
@@ -116,14 +118,41 @@ def _latin_name(value, at_start=True):
     return token
 
 
+def _birth_both(lines):
+    """
+    سطر ترکیبی «تاریخ و محل تولد». مقدار بعد از برچسب دو تکه دارد که با خط تیره جدا شده‌اند؛ OCR ترتیب را گاهی
+    برعکس می‌دهد، پس هر تکه جدا سنجیده می‌شود: یکی تاریخ شمسی معتبر و دیگری نام شهر. فقط مقدار یکتا پذیرفته می‌شود.
+    """
+    pattern = re.compile(rf"(?:^|\s)(?:{_FA_BIRTH_BOTH})\s*[:：]?\s*(.+)$")
+    dates, places = set(), set()
+    for line in lines:
+        m = pattern.search(line)
+        if not m:
+            continue
+        parts = [p.strip(" :：") for p in re.split(r"\s[-–—]\s|\s[-–—]|[-–—]\s", m.group(1)) if p.strip(" :：")]
+        for part in parts[:2]:
+            date = _shamsi(part, True) or _shamsi(part, False)
+            if date:
+                dates.add(date)
+                continue
+            place = _persian_name(part, True)
+            if place:
+                places.add(place)
+    return (dates.pop() if len(dates) == 1 else None, places.pop() if len(places) == 1 else None)
+
+
 def _persian_values(text):
     lines = _clean(text)
+    # «تاریخ و محل تولد» برچسب «محل تولد» را هم در خود دارد؛ سطرهای ترکیبی جدا تحلیل می‌شوند
+    both = re.compile(_FA_BIRTH_BOTH)
+    single = [line for line in lines if not both.search(line)]
+    both_date, both_place = _birth_both(lines)
     return {
-        "father": _labelled(lines, _FA_FATHER, _persian_name),
-        "birth_place": _labelled(lines, _FA_BIRTH_PLACE, _persian_name),
-        "birth_date": _labelled(lines, _FA_BIRTH_DATE, _shamsi),
-        "birth_number": _labelled(lines, _FA_BIRTH_NUMBER, lambda v, a: _digits(v, 1, 10, a)),
-        "national_id": _labelled(lines, _FA_NATIONAL_ID, _national_id),
+        "father": _labelled(single, _FA_FATHER, _persian_name),
+        "birth_place": both_place or _labelled(single, _FA_BIRTH_PLACE, _persian_name),
+        "birth_date": both_date or _labelled(single, _FA_BIRTH_DATE, _shamsi),
+        "birth_number": _labelled(single, _FA_BIRTH_NUMBER, lambda v, a: _digits(v, 1, 10, a)),
+        "national_id": _labelled(single, _FA_NATIONAL_ID, _national_id),
     }
 
 
@@ -138,11 +167,12 @@ def parse_viz(latin_text, persian_texts, mrz_birth_date=None):
         values["father_en"] = father_en
 
     reads = [_persian_values(t) for t in (persian_texts or [])[:3]]
-    if len(reads) >= 2:
-        for key in ("father", "birth_place", "birth_number", "national_id"):
-            seen = [r[key] for r in reads]
-            if seen[0] and all(v == seen[0] for v in seen):
-                values[key] = seen[0]
+    # دست‌کم دو خواندن جداگانه باید دقیقاً یک مقدار بدهند و هیچ خواندنی مقدار دیگری نداده باشد.
+    # خواندنی که آن فیلد را اصلاً نخوانده (خالی) مانع نیست، ولی خواندن مخالف همیشه فیلد را خالی می‌گذارد.
+    for key in ("father", "birth_place", "birth_number", "national_id"):
+        seen = [r[key] for r in reads if r[key]]
+        if len(seen) >= 2 and len(set(seen)) == 1:
+            values[key] = seen[0]
 
     # تاریخ تولد: همان تاریخ شمسیِ چاپ‌شده، فقط اگر دقیقاً با تاریخ تولد گذرنامه (رقم کنترل درست) بخواند.
     # چون دو منبع مستقل (چاپ و ردیف ماشینی) هم را تأیید می‌کنند، یک خواندن فارسی کافی است؛ بدون تاریخ کنترل، پیشنهادی نیست.

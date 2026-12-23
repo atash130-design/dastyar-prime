@@ -17,7 +17,7 @@ from dastyar.documents.models import DocumentAttachment
 from dastyar.web.views import _content_disposition, member_required
 
 from dastyar.documents import operations as docs
-from dastyar.documents import regions
+from dastyar.documents import passport_ocr, regions
 
 from . import borders, form001, form001_pdf
 from . import form001_ops as ops
@@ -76,6 +76,7 @@ def _reader_context(request, membership, case, viewer, data):
         "last": last,
         "info": info,
         "birth_check": birth_check,
+        "server_printed": passport_ocr.available(),
         "csrf": request.META.get("CSRF_COOKIE") or "",
     }
 

@@ -141,6 +141,12 @@ BACKUP_ROOT = Path(env("DASTYAR_BACKUP_ROOT", str(BASE_DIR / "backups")))
 BACKUP_KEEP_DAILY = int(env("DASTYAR_BACKUP_KEEP_DAILY", "14"))
 PRIVATE_MEDIA_ROOT = Path(env("DASTYAR_PRIVATE_MEDIA_ROOT", str(BASE_DIR / "private_media")))
 
+# خواندن متن چاپی گذرنامه روی سرور با Tesseract نصب‌شده روی هاست (تصمیم ۱۴ دسامبر ۲۰۲۶).
+# اگر Tesseract با زبان fas و eng نباشد، خودکار خاموش می‌ماند. DASTYAR_SERVER_OCR=0 آن را خاموش می‌کند.
+PASSPORT_SERVER_OCR = env_bool("DASTYAR_SERVER_OCR", True)
+TESSERACT_CMD = env("DASTYAR_TESSERACT_CMD", "")
+TESSDATA_PREFIX = env("DASTYAR_TESSDATA_PREFIX", "")
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # امنیت نشست

@@ -40,7 +40,8 @@ def line2(number="AB1234567", dob="850301", sex="M", expiry="300101", personal="
 class Base(TestCase):
     def setUp(self):
         media = tempfile.mkdtemp(prefix="dastyar-reading-")
-        o = override_settings(PRIVATE_MEDIA_ROOT=media)
+        # این آزمون‌ها متن فرستاده‌شده از مرورگر را می‌سنجند؛ خواندن روی سرور در tests/test_passport_server_ocr.py
+        o = override_settings(PRIVATE_MEDIA_ROOT=media, PASSPORT_SERVER_OCR=False)
         o.enable()
         self.addCleanup(o.disable)
         self.addCleanup(shutil.rmtree, media, ignore_errors=True)
