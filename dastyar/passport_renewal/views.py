@@ -17,7 +17,7 @@ from dastyar.documents.models import DocumentAttachment
 from dastyar.web.views import _content_disposition, member_required
 
 from dastyar.documents import operations as docs
-from dastyar.documents import passport_ocr, regions
+from dastyar.documents import ai_reader, passport_ocr, regions
 
 from . import borders, form001, form001_pdf
 from . import form001_ops as ops
@@ -93,6 +93,8 @@ def _reader_context(request, membership, case, viewer, data):
         "info": info,
         "birth_check": birth_check,
         "server_printed": passport_ocr.available(),
+        "ai_url": reverse("form001_ai_reading", args=[case.pk, viewer.pk]) if ai_reader.available() else "",
+        "ai_source": bool(valid is not None and valid.data.get("viz_source") == "ai"),
         "csrf": request.META.get("CSRF_COOKIE") or "",
     }
 
@@ -114,6 +116,7 @@ def _licence_context(request, membership, case):
         "is_pdf": att.stored_file.is_pdf,
         "image_url": reverse("attachment_file", args=[case.pk, att.pk]),
         "post_url": reverse("form001_licence_reading", args=[case.pk, att.pk]),
+        "ai_url": reverse("form001_ai_reading", args=[case.pk, att.pk]) if ai_reader.available() else "",
         "last": last,
         "info": last.data if last is not None and last.valid else None,
     }
@@ -523,3 +526,32 @@ def reading_post(request, case_id, attachment_id):
         "ok": True, "valid": result.valid, "saved": reading is not None, "errors": result.errors,
         "checks": result.checks, "line1": result.line1, "line2": result.line2,
     })
+
+
+@require_POST
+@member_required
+def ai_reading_post(request, case_id, attachment_id):
+    """دکمه «خواندن با هوش مصنوعی»: فقط با کلیک صریح؛ نتیجه فقط پیشنهاد است."""
+    m = request.membership
+    case = _case(m, case_id)
+    try:
+        docs.case_documents(m, case)
+    except PermissionDenied:
+        raise Http404()
+    attachment = get_object_or_404(
+        DocumentAttachment.objects.select_related("case_document__item", "stored_file"),
+        pk=attachment_id, case_document__case=case,
+        case_document__item__code__in=docs.READING_ITEMS + docs.LICENCE_ITEMS, set_aside_at__isnull=True,
+    )
+    try:
+        found, usage = docs.record_ai_reading(m, attachment)
+    except (ValidationError, PermissionDenied) as exc:
+        _message_error(request, exc)
+    else:
+        if found:
+            messages.success(request, f"هوش مصنوعی {to_persian(found)} مقدار خواند؛ به‌عنوان پیشنهاد در فرم آمده و تا تأیید ذخیره نمی‌شود.")
+        else:
+            messages.warning(request, "هوش مصنوعی هم مقدار مطمئنی پیدا نکرد؛ فیلدها را دستی پر کنید.")
+        if usage.get("birth_date_mismatch"):
+            messages.warning(request, "تاریخ تولد چاپی با تاریخ ردیف ماشینی گذرنامه نمی‌خواند؛ پیشنهاد نشد. خودتان بررسی کنید.")
+    return _back(case, "form001", request)

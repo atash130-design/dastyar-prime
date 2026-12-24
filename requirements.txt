@@ -9,3 +9,4 @@ arabic-reshaper==3.1.0
 python-bidi==0.6.12
 # باز کردن HEIC برای تبدیل به JPG (Pillow به‌تنهایی HEIC را نمی‌خواند)
 pillow-heif==1.9.0
+anthropic==2.25.0

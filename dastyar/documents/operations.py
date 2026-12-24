@@ -537,3 +537,58 @@ def missing_documents_text(membership, case):
     lines += [f"{to_persian(n)}. {title}" for n, title in enumerate(missing, start=1)]
     return "\n".join(lines)
 
+
+
+def record_ai_reading(membership, attachment):
+    """
+    خواندن با هوش مصنوعی به درخواست صریح مسئول دفتر (ai_reader). گذرنامه: فقط بعد از خواندن معتبر MRZ؛ مقدارهای
+    پذیرفته‌شده روی خواندن قبلی اضافه می‌شوند و یک خواندن تازه ثبت می‌شود. گواهینامه: یک خواندن تازه نشانی.
+    خروجی: (تعداد مقدارهای پذیرفته‌شده، مصرف). هیچ چیز بدون تأیید در فرم ذخیره نمی‌شود.
+    """
+    import datetime
+
+    from . import ai_reader
+    from .models import DocumentReading
+
+    case = attachment.case_document.case
+    _require_edit(membership, case)
+    code = attachment.case_document.item.code
+    if not attachment.is_active or code not in READING_ITEMS + LICENCE_ITEMS:
+        raise PermissionDenied("این مدرک خواندن با هوش مصنوعی ندارد.")
+    if not ai_reader.available():
+        raise ValidationError("خواندن با هوش مصنوعی روی این سرور روشن نیست.")
+    if code in READING_ITEMS:
+        base = (DocumentReading.objects.filter(attachment=attachment, kind="mrz", valid=True)
+                .order_by("-created_at").first())
+        if base is None:
+            raise ValidationError("اول «خواندن گذرنامه» را بزنید؛ خواندن با هوش مصنوعی بعد از خواندن ردیف ماشینی است.")
+        birth = base.data.get("birth_date")
+        birth = datetime.date.fromisoformat(birth) if birth else None
+        try:
+            values, usage = ai_reader.read_passport(attachment.stored_file, birth)
+        except ai_reader.AiReadingError as exc:
+            raise ValidationError(str(exc))
+        data = dict(base.data)
+        data["viz"] = {**(base.data.get("viz") or {}), **values}
+        data["viz_source"] = "ai"
+        DocumentReading.objects.create(
+            case=case, attachment=attachment, kind="mrz", valid=True, data=data, method=base.method,
+            attempts=1, client_info="ai:" + usage["model"][:60], created_by=membership.user,
+        )
+        found = len(values)
+    else:
+        try:
+            result, usage = ai_reader.read_licence(attachment.stored_file)
+        except ai_reader.AiReadingError as exc:
+            raise ValidationError(str(exc))
+        data = result.to_dict()
+        data["source"] = "ai"
+        DocumentReading.objects.create(
+            case=case, attachment=attachment, kind="licence", valid=result.valid, data=data,
+            method=DocumentReading.METHOD_OCR, attempts=1, client_info="ai:" + usage["model"][:60],
+            created_by=membership.user,
+        )
+        found = sum(1 for k in ("address", "city", "postal") if getattr(result, k)) if result.valid else 0
+    log_action(membership, "documents.ai_read", case, attachment=attachment.pk, kind=code, found=found,
+               model=usage["model"], input_tokens=usage["input_tokens"], output_tokens=usage["output_tokens"])
+    return found, usage

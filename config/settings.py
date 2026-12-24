@@ -146,6 +146,10 @@ PRIVATE_MEDIA_ROOT = Path(env("DASTYAR_PRIVATE_MEDIA_ROOT", str(BASE_DIR / "priv
 PASSPORT_SERVER_OCR = env_bool("DASTYAR_SERVER_OCR", True)
 TESSERACT_CMD = env("DASTYAR_TESSERACT_CMD", "")
 TESSDATA_PREFIX = env("DASTYAR_TESSDATA_PREFIX", "")
+# خواندن اختیاری با هوش مصنوعی (dastyar/documents/ai_reader.py). فقط وقتی کار می‌کند که ANTHROPIC_API_KEY روی هاست
+# تنظیم شده باشد؛ کلید هرگز در کد یا پایگاه داده نمی‌آید.
+AI_READING = env_bool("DASTYAR_AI_READING", True)
+AI_READING_MODEL = env("DASTYAR_AI_MODEL", "claude-opus-5-6")
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

@@ -54,5 +54,16 @@ class ApprovedTechnologyTests(SimpleTestCase):
 
     def test_a24_requirements_contain_only_approved_stack_without_cloud_sdks(self):
         text = (ROOT / "requirements.txt").read_text().lower()
-        for banned in ("boto3", "google-api", "google-cloud", "openai", "anthropic", "pytesseract", "easyocr"):
+        for banned in ("boto3", "google-api", "google-cloud", "openai", "pytesseract", "easyocr"):
             self.assertNotIn(banned, text)
+
+    def test_a24_ai_reading_is_the_only_external_service_and_stays_in_one_module(self):
+        # تصمیم صاحب کار (۲۴ دسامبر ۲۰۲۶): خواندن اختیاری با هوش مصنوعی، فقط با کلیک و کلید خود دفتر.
+        # تنها سرویس بیرونی مجاز همین است و فقط از dastyar/documents/ai_reader.py صدا زده می‌شود.
+        hits = []
+        for p in (ROOT / "dastyar").rglob("*.py"):
+            if "__pycache__" in str(p) or p.name == "ai_reader.py":
+                continue
+            if re.search(r"^\s*(import|from)\s+anthropic\b", p.read_text(encoding="utf-8"), re.M):
+                hits.append(str(p.relative_to(ROOT)))
+        self.assertEqual(hits, [])
