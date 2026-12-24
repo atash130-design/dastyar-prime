@@ -191,3 +191,37 @@ class CardLayoutTests(SimpleTestCase):
 
     def test_postal_code_mid_line_needs_the_province_right_before_it(self):
         self.assertFalse(parse("123 EXAMPLE AVE", "TORONTO M5V 2T6 ON").valid)
+
+
+class RealCardNoiseTests(SimpleTestCase):
+    """تکه‌های اضافه‌ای که طرح امنیتی کارت واقعی به متن می‌چسباند (آزمون دفتر ۲۴ دسامبر؛ نشانی‌ها خیالی‌اند)."""
+
+    def test_short_noise_after_the_street_type_is_dropped(self):
+        r = parse("77 SAMPLE VALLEY LANE OH", "MARKHAM, ON, L3R 1A1")
+        self.assertTrue(r.valid, r.errors)
+        self.assertEqual(r.address, "77 SAMPLE VALLEY LANE")
+
+    def test_direction_after_the_street_type_stays(self):
+        self.assertEqual(parse("12 SAMPLE ST W", "TORONTO ON M5V 2T6").address, "12 SAMPLE ST W")
+
+    def test_house_number_split_by_a_space_is_joined(self):
+        self.assertEqual(parse("5 63 SAMPLE VALLEY LANE", "MARKHAM ON L3R 1A1").address, "563 SAMPLE VALLEY LANE")
+
+    def test_noise_before_the_city_is_dropped_but_saint_stays(self):
+        self.assertEqual(parse("77 SAMPLE RD", "HE MARKHAM, ON, L3R 1A1").city, "MARKHAM")
+        self.assertEqual(parse("77 SAMPLE RD", "ST CATHARINES ON L2R 1A1").city, "ST CATHARINES")
+
+    def test_vote_takes_the_value_most_reads_agree_on(self):
+        reads = [parse("5 63 SAMPLE LANE", "XY MARKHAM ON L3R 1A1"),
+                 parse("663 SAMPLE LANE", "MARKHAM ON L3R 1A1"),
+                 parse("563 SAMPLE LANE", "MARKHAM ON L3R 1A1"),
+                 parse("563 SAMPLE LANE", "MARKHAM ON L3R 1A1"),
+                 parse("nothing here")]
+        r = licence.vote(reads)
+        self.assertTrue(r.valid)
+        self.assertEqual((r.address, r.city, r.postal), ("563 SAMPLE LANE", "MARKHAM", "L3R 1A1"))
+        self.assertEqual(r.reads, 4)
+
+    def test_vote_with_no_valid_read_returns_the_first_result(self):
+        r = licence.vote([parse("nothing"), parse("still nothing")])
+        self.assertFalse(r.valid)

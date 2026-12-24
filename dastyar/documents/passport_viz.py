@@ -7,7 +7,7 @@
 قواعد (حدس ممنوع):
 - هر مقدار فقط از کنار برچسب چاپی خودش برداشته می‌شود و باید در آن خواندن یکتا باشد.
 - مقدار فارسی (نام پدر، محل تولد، شماره شناسنامه، کد ملی) فقط وقتی پیشنهاد می‌شود که دست‌کم دو خواندن جداگانه
-  فارسی دقیقاً یک مقدار بدهند و هیچ خواندنی مقدار دیگری نداده باشد. اگر خواندن‌ها فرق کنند، فیلد خالی می‌ماند.
+  فارسی دقیقاً یک مقدار بدهند و آن مقدار از هر مقدار دیگر رأی بیشتری داشته باشد (رأی اکثریت). در تساوی فیلد خالی می‌ماند.
 - کد ملی علاوه بر آن باید رقم کنترل درست داشته باشد.
 - تاریخ تولد همان تاریخ شمسی چاپ‌شده است، نه تبدیل خودکار تاریخ MRZ (بند ۳۹ و ۲۵۳ چک‌لیست). فقط وقتی پیشنهاد
   می‌شود که دست‌کم یک خواندن فارسی دقیقاً با تاریخ تولد MRZ (رقم کنترل درست) بخواند؛ در غیر این صورت خالی می‌ماند.
@@ -15,20 +15,25 @@
 """
 
 import re
+from collections import Counter
 
 from dastyar.core import jalali
 from dastyar.core.digits import to_latin
 from dastyar.customers.validators import is_valid_national_id
 
 _MAX_TEXT = 6000
+MAX_READS = 6
 
-_FA_FATHER = r"نام[\s‌]*پدر"
+# OCR فارسی روی گذرنامه واقعی برچسب‌ها را گاهی با یک حرف اشتباه می‌خواند («بدر»، «پدز»)؛ شکل‌های نزدیک هم پذیرفته می‌شوند
+_FA_FATHER = r"نام[\s‌]*[پبت][دذ][رز]"
 _FA_BIRTH_PLACE = r"محل[\s‌]*تولد"
 _FA_BIRTH_DATE = r"تاریخ[\s‌]*تولد"
 # گذرنامه‌های جدید هر دو را در یک سطر دارند: «تاریخ و محل تولد: ۱۳۶۹/۰۲/۳۰ - تهران»
 _FA_BIRTH_BOTH = r"تاریخ[\s‌]*و[\s‌]*محل[\s‌]*تولد"
-_FA_BIRTH_NUMBER = r"شماره[\s‌]*(?:ی|ٔ)?[\s‌]*شناسنامه"
-_FA_NATIONAL_ID = r"(?:کد|شماره)[\s‌]*(?:ی|ٔ)?[\s‌]*ملی"
+# همان سطر ترکیبی وقتی بخشی از برچسب ناخوانا خوانده شده: «… و محل تولد:» یا «و … و … تولد:»
+_FA_BIRTH_BOTH_LOOSE = r"(?:\S+[\s‌]+){0,2}و[\s‌]+(?:\S+[\s‌]+){0,3}?تولد"
+_FA_BIRTH_NUMBER = r"(?:شماره[\s‌]*(?:ی|ٔ)?[\s‌]*)?شناس[\s‌]*نامه"
+_FA_NATIONAL_ID = r"(?:کد|شماره|\S{2,6})[\s‌]*(?:ی|ٔ)?[\s‌]*ملی"
 _EN_FATHER = r"FATHER['’`]?S?\s*NAME"
 
 _PERSIAN_WORD = re.compile(r"^[؀-ۿ‌ ]{2,40}$")
@@ -124,12 +129,14 @@ def _birth_both(lines):
     برعکس می‌دهد، پس هر تکه جدا سنجیده می‌شود: یکی تاریخ شمسی معتبر و دیگری نام شهر. فقط مقدار یکتا پذیرفته می‌شود.
     """
     pattern = re.compile(rf"(?:^|\s)(?:{_FA_BIRTH_BOTH})\s*[:：]?\s*(.+)$")
+    loose = re.compile(rf"(?:^|\s)(?:{_FA_BIRTH_BOTH_LOOSE})\s*[:：]\s*(.+)$")
     dates, places = set(), set()
     for line in lines:
-        m = pattern.search(line)
+        m = pattern.search(line) or loose.search(line)
         if not m:
             continue
-        parts = [p.strip(" :：") for p in re.split(r"\s[-–—]\s|\s[-–—]|[-–—]\s", m.group(1)) if p.strip(" :：")]
+        # جداکننده روی گذرنامه خط تیره است؛ OCR آن را گاهی «+» یا «#» می‌خواند
+        parts = [p.strip(" :：") for p in re.split(r"\s*[-–—+#]\s*", m.group(1)) if p.strip(" :：")]
         for part in parts[:2]:
             date = _shamsi(part, True) or _shamsi(part, False)
             if date:
@@ -144,7 +151,7 @@ def _birth_both(lines):
 def _persian_values(text):
     lines = _clean(text)
     # «تاریخ و محل تولد» برچسب «محل تولد» را هم در خود دارد؛ سطرهای ترکیبی جدا تحلیل می‌شوند
-    both = re.compile(_FA_BIRTH_BOTH)
+    both = re.compile(rf"{_FA_BIRTH_BOTH}|(?:{_FA_BIRTH_BOTH_LOOSE})\s*[:：]")
     single = [line for line in lines if not both.search(line)]
     both_date, both_place = _birth_both(lines)
     return {
@@ -152,8 +159,35 @@ def _persian_values(text):
         "birth_place": both_place or _labelled(single, _FA_BIRTH_PLACE, _persian_name),
         "birth_date": both_date or _labelled(single, _FA_BIRTH_DATE, _shamsi),
         "birth_number": _labelled(single, _FA_BIRTH_NUMBER, lambda v, a: _digits(v, 1, 10, a)),
-        "national_id": _labelled(single, _FA_NATIONAL_ID, _national_id),
+        "national_id": _labelled(single, _FA_NATIONAL_ID, _national_id) or _any_national_id(lines),
+        "_dates": _all_shamsi(lines),
     }
+
+
+def _any_national_id(lines):
+    """
+    کد ملی بدون برچسب خوانا: تنها عدد ده‌رقمی (یا ۳-۶-۱) با رقم کنترل درست در این خواندن. رقم کنترل کد ملی
+    هر خطای تک‌رقمی را می‌گیرد و شماره گذرنامه حرف دارد؛ باز هم توافق دو خواندن لازم است.
+    """
+    found = set()
+    for line in lines:
+        latin = to_latin(line)
+        for m in re.finditer(r"(?<!\d)(\d{3}\s*[-–—]\s*\d{6}\s*[-–—]\s*\d|\d{10})(?!\d)", latin):
+            number = re.sub(r"\D", "", m.group(1))
+            if is_valid_national_id(number):
+                found.add(number)
+    return found.pop() if len(found) == 1 else None
+
+
+def _all_shamsi(lines):
+    """همه تاریخ‌های شمسی معتبر این خواندن (برای مقایسه با تاریخ تولد MRZ، بدون نیاز به برچسب)."""
+    out = set()
+    for line in lines:
+        for m in re.finditer(r"\d{4}\s*[/.\-]\s*\d{1,2}\s*[/.\-]\s*\d{1,2}", to_latin(line)):
+            date = _shamsi(m.group(0))
+            if date:
+                out.add(date)
+    return out
 
 
 def parse_viz(latin_text, persian_texts, mrz_birth_date=None):
@@ -166,19 +200,21 @@ def parse_viz(latin_text, persian_texts, mrz_birth_date=None):
     if father_en:
         values["father_en"] = father_en
 
-    reads = [_persian_values(t) for t in (persian_texts or [])[:3]]
-    # دست‌کم دو خواندن جداگانه باید دقیقاً یک مقدار بدهند و هیچ خواندنی مقدار دیگری نداده باشد.
-    # خواندنی که آن فیلد را اصلاً نخوانده (خالی) مانع نیست، ولی خواندن مخالف همیشه فیلد را خالی می‌گذارد.
+    reads = [_persian_values(t) for t in (persian_texts or [])[:MAX_READS]]
+    # رأی اکثریت: مقداری که دست‌کم دو خواندن جداگانه دقیقاً همان را بدهند و از هر مقدار دیگر رأی بیشتری داشته باشد.
+    # (گذرنامه واقعی ۲۴ دسامبر: یک خواندن از چند خواندن محل تولد را یک حرف متفاوت داد و قاعده قبلی فیلد را خالی گذاشت.)
+    # تساوی یعنی فیلد خالی می‌ماند. نتیجه همچنان فقط پیشنهاد است و بدون تأیید ذخیره نمی‌شود.
     for key in ("father", "birth_place", "birth_number", "national_id"):
-        seen = [r[key] for r in reads if r[key]]
-        if len(seen) >= 2 and len(set(seen)) == 1:
-            values[key] = seen[0]
+        counts = Counter(r[key] for r in reads if r[key]).most_common(2)
+        if counts and counts[0][1] >= 2 and (len(counts) == 1 or counts[0][1] > counts[1][1]):
+            values[key] = counts[0][0]
 
     # تاریخ تولد: همان تاریخ شمسیِ چاپ‌شده، فقط اگر دقیقاً با تاریخ تولد گذرنامه (رقم کنترل درست) بخواند.
     # چون دو منبع مستقل (چاپ و ردیف ماشینی) هم را تأیید می‌کنند، یک خواندن فارسی کافی است؛ بدون تاریخ کنترل، پیشنهادی نیست.
     if mrz_birth_date is not None:
         y, m, d = jalali.gregorian_to_jalali(mrz_birth_date.year, mrz_birth_date.month, mrz_birth_date.day)
         expected = f"{y:04d}/{m:02d}/{d:02d}"
-        if any(r["birth_date"] == expected for r in reads):
+        # بدون برچسب هم کافی است: هر جای خواندن همان تاریخ آمده باشد (دو منبع مستقل هم را تأیید می‌کنند)
+        if any(r["birth_date"] == expected or expected in r["_dates"] for r in reads):
             values["birth_date"] = expected
     return values

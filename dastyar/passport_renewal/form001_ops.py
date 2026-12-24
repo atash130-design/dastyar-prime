@@ -62,6 +62,19 @@ def residence_image_choices(case):
     ).select_related("stored_file")
 
 
+def effective_residence_image(draft):
+    """
+    تصویر قاب مدرک اقامت: تصویری که انتخاب شده؛ اگر هنوز چیزی انتخاب نشده و خالی‌ماندن قاب هم تأیید نشده، اولین مدرک
+    اقامت فعال پرونده خودکار در قاب می‌آید (مثل نسخه اول دفتر). خروجی: (پیوست یا None، خودکار؟).
+    """
+    if draft.residence_image_id:
+        return draft.residence_image, False
+    if draft.residence_image_omitted:
+        return None, False
+    first = residence_image_choices(draft.case).order_by("case_document__item__order", "page_number", "pk").first()
+    return first, first is not None
+
+
 def save_draft(membership, case, submitted):
     """فقط کلیدهای موجود در submitted تغییر می‌کنند. خروجی: (پیش‌نویس، خطاها)."""
     _require_edit(membership, case)
@@ -244,7 +257,7 @@ def status(case, draft):
     review = [k for k in draft.needs_review if k in visible]
     image_problem = None
     if data.get("residence_type") in PERMANENT_TYPES:
-        if draft.residence_image_id is None and not draft.residence_image_omitted:
+        if effective_residence_image(draft)[0] is None and not draft.residence_image_omitted:
             image_problem = "برای تابعیت و اقامت دائم، تصویر مدرک اقامت باید انتخاب شود یا خالی‌ماندن قاب تأیید شود."
         elif draft.residence_image_id and draft.residence_image.set_aside_at is not None:
             image_problem = "تصویر انتخاب‌شده کنار گذاشته شده است؛ تصویر دیگری انتخاب کنید."
@@ -274,7 +287,8 @@ def snapshot(draft):
         values["last_exit_border_printed"] = values.get("last_exit_border_other", "")
     elif "last_exit_border" in values:
         values["last_exit_border_printed"] = values["last_exit_border"]
-    values["residence_image_attachment"] = draft.residence_image_id
+    image, _ = effective_residence_image(draft)
+    values["residence_image_attachment"] = image.pk if image is not None else None
     values["residence_image_omitted"] = draft.residence_image_omitted
     values["residence_image_crop"] = draft.residence_image_crop
     return values
@@ -282,7 +296,7 @@ def snapshot(draft):
 
 def _residence_image_bytes(draft):
     """بایت‌های تصویر قاب؛ PDF مدرک اقامت صفحه اولش به تصویر تبدیل می‌شود."""
-    attachment = draft.residence_image
+    attachment, _ = effective_residence_image(draft)
     if attachment is None or attachment.set_aside_at is not None:
         return None
     stored = attachment.stored_file

@@ -12,6 +12,7 @@
 
 import datetime
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 
 _POSTAL_STRICT = re.compile(r"^[KLMNP][0-9][A-Z][0-9][A-Z][0-9]$")
@@ -38,6 +39,7 @@ class LicenceResult:
     province: str = ""
     postal: str = ""
     birth_date: object = None
+    reads: int = 1
 
     def to_dict(self):
         d = dict(self.__dict__)
@@ -128,6 +130,71 @@ def _birth_date(lines):
     return None
 
 
+# ---------- پاک‌سازی خطاهای رایج OCR روی کارت واقعی (آزمون دفتر ۲۴ دسامبر ۲۰۲۶) ----------
+# طرح امنیتی کارت گاهی یک حرف یا عدد اضافه به ته خط خیابان (مثلاً «LANE OH») یا سر خط شهر می‌چسباند، و رقم اول
+# شماره خانه را از بقیه جدا می‌کند («5 63»). این‌ها فقط پاک‌سازی شکل متن‌اند؛ مقدار تازه‌ای ساخته نمی‌شود و نتیجه
+# همچنان فقط پیشنهاد است و باید با خود کارت مقایسه و تأیید شود.
+_STREET_TYPES = {
+    "ST", "STREET", "AVE", "AV", "AVENUE", "RD", "ROAD", "DR", "DRIVE", "BLVD", "BOULEVARD", "CRT", "CT", "COURT",
+    "CRES", "CRESCENT", "LN", "LANE", "WAY", "PL", "PLACE", "PKWY", "PARKWAY", "CIR", "CIRCLE", "TRAIL", "TR", "TRL",
+    "HWY", "HIGHWAY", "SQ", "SQUARE", "TERR", "TERRACE", "GATE", "GT", "GROVE", "GRV", "HTS", "HEIGHTS", "LINE",
+    "SIDEROAD", "CONC", "PARK", "PATH", "ROW", "WALK", "GDNS", "GARDENS", "MEWS", "HILL", "LANDING", "COMMON", "VIEW",
+}
+_DIRECTIONS = {"N", "S", "E", "W", "NE", "NW", "SE", "SW", "NORTH", "SOUTH", "EAST", "WEST"}
+_SAINT = {"ST", "STE", "ST."}
+
+
+def clean_street(line):
+    tokens = line.split()
+    # بعد از آخرین نوع خیابان (LANE، ST، ...) فقط جهت (N، E، ...) می‌ماند؛ تکه‌های کوتاه بی‌معنی حذف می‌شوند
+    last = max((i for i, t in enumerate(tokens) if t.strip(".") in _STREET_TYPES and i > 0), default=None)
+    if last is not None:
+        tail = tokens[last + 1:]
+        if tail and all(len(t) <= 3 for t in tail):
+            keep = tokens[:last + 1]
+            if tail[0] in _DIRECTIONS:
+                keep.append(tail[0])
+            tokens = keep
+    # «5 63 QUAIL ...»: رقم تکی جداافتاده از شماره خانه (روی کارت انتاریو شماره خانه هیچ‌وقت دو تکه نیست)
+    if len(tokens) >= 3 and re.fullmatch(r"\d", tokens[0]) and re.fullmatch(r"\d{1,5}", tokens[1]) \
+            and re.match(r"[A-Z]", tokens[2]):
+        tokens = [tokens[0] + tokens[1]] + tokens[2:]
+    return " ".join(tokens)
+
+
+def clean_city(city):
+    tokens = city.split()
+    # تکه یک یا دو حرفی سر نام شهر (مثل «HE THORNHILL») حذف می‌شود، جز «ST/STE» (مثل ST CATHARINES)
+    while len(tokens) > 1 and len(tokens[0]) <= 2 and tokens[0] not in _SAINT:
+        tokens = tokens[1:]
+    return " ".join(tokens)
+
+
+_VOTE_KEYS = ("address", "unit", "city", "province", "postal")
+
+
+def vote(results):
+    """
+    چند خواندن جداگانه از یک کارت (مرورگر + سرور): برای هر فیلد، مقداری که بیشتر خواندن‌ها روی آن توافق دارند.
+    در تساوی، خواندن اول (مرورگر) می‌ماند. فقط خواندن‌های معتبر رأی دارند.
+    """
+    valid = [r for r in results if r.valid]
+    if not valid:
+        return results[0] if results else LicenceResult(errors=["متنی خوانده نشد."])
+    out = LicenceResult(valid=True)
+    for key in _VOTE_KEYS:
+        counts = Counter(getattr(r, key) for r in valid if getattr(r, key))
+        if counts:
+            setattr(out, key, counts.most_common(1)[0][0])
+    # نشانی بدون شهر یا کد پستی معنی ندارد
+    if not (out.address and out.city and out.postal):
+        return valid[0]
+    births = Counter(r.birth_date for r in valid if r.birth_date)
+    out.birth_date = births.most_common(1)[0][0] if births else None
+    out.reads = len(valid)
+    return out
+
+
 def parse_licence_text(text):
     result = LicenceResult()
     lines = _lines(text)
@@ -150,7 +217,7 @@ def parse_licence_text(text):
     if prov != "ON":
         result.errors.append("استان روی مدرک «ON» (انتاریو) نیست.")
         return result
-    city = m.group("city").strip(" ,")
+    city = clean_city(m.group("city").strip(" ,"))
     if not _CITY_OK.match(city):
         result.errors.append("نام شهر خوانا نیست.")
         return result
@@ -170,6 +237,6 @@ def parse_licence_text(text):
     if not (re.search(r"\d", street_line) and re.search(r"[A-Z]{2}", street_line)):
         result.errors.append("خط نشانی خیابان پیدا نشد.")
         return result
-    result.address, result.unit = street_line, unit
+    result.address, result.unit = clean_street(street_line), unit
     result.valid = True
     return result

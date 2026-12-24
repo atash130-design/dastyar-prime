@@ -207,7 +207,10 @@
           say('نشانی با اطمینان کافی خوانده نشد (کد پستی انتاریو، شهر و استان کنار هم پیدا نشد). فیلدها خالی ماندند. دوباره با تصویر واضح‌تر امتحان کنید یا نشانی را دستی وارد کنید.', 'bad');
           setRunning(false);
         };
-        if (lastText) return send(lastText, meta({ quiet: true })).then(finish, finish);
+        if (lastText) return send(lastText, meta({ quiet: true })).then(function (j) {
+          // خواندن‌های سرور گاهی نشانی را پیدا می‌کنند حتی وقتی خواندن مرورگر نتوانست
+          if (j && j.valid) finishOk(); else finish();
+        }, finish);
         say('در تصویر متنی خوانده نشد. فیلدها خالی ماندند؛ نشانی را دستی وارد کنید.', 'bad');
         setRunning(false);
       }

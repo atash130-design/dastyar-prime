@@ -366,7 +366,7 @@ def record_mrz_reading(membership, attachment, line1, line2, meta=None, dry_run=
     if result.valid and (isinstance(viz_latin, str) or isinstance(viz_persian, list)):
         from . import passport_viz
 
-        persian = [t for t in (viz_persian or [])[:3] if isinstance(t, str)]
+        persian = [t for t in (viz_persian or [])[:6] if isinstance(t, str)]
         data["viz"] = passport_viz.parse_viz(viz_latin if isinstance(viz_latin, str) else "", persian,
                                              mrz_birth_date=result.birth_date)
         data["viz_source"] = viz_source
@@ -408,6 +408,12 @@ def record_licence_reading(membership, attachment, text, meta=None, dry_run=Fals
     result = licence.parse_licence_text(text)
     if dry_run:
         return result, None
+    # چند خواندن جداگانه روی سرور؛ برای هر فیلد مقداری که بیشتر خواندن‌ها روی آن توافق دارند (آزمون دفتر ۲۴ دسامبر)
+    from . import passport_ocr
+
+    server_texts = passport_ocr.read_licence(attachment.stored_file)
+    if server_texts:
+        result = licence.vote([result] + [licence.parse_licence_text(t) for t in server_texts if t.strip()])
     meta = meta or {}
     method = meta.get("method") if meta.get("method") in (DocumentReading.METHOD_OCR, DocumentReading.METHOD_PDF_TEXT) \
         else DocumentReading.METHOD_OCR

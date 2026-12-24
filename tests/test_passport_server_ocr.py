@@ -61,8 +61,12 @@ class AgreementTests(SimpleTestCase):
         v = parse_viz("", ["نام پدر: رضا", "", "نام پدر: رضا"], None)
         self.assertEqual(v["father"], "رضا")
 
-    def test_any_disagreeing_read_leaves_the_field_empty(self):
+    def test_majority_wins_when_one_read_differs_by_a_letter(self):
         v = parse_viz("", ["نام پدر: رضا", "نام پدر: رضی", "نام پدر: رضا"], None)
+        self.assertEqual(v["father"], "رضا")
+
+    def test_a_tie_leaves_the_field_empty(self):
+        v = parse_viz("", ["نام پدر: رضا", "نام پدر: رضی", "نام پدر: رضا", "نام پدر: رضی"], None)
         self.assertNotIn("father", v)
 
     def test_one_read_is_never_enough(self):
@@ -127,7 +131,7 @@ class ServerReadingTests(SimpleTestCase):
     def test_reads_the_printed_persian_column_of_a_fake_passport(self):
         texts = passport_ocr.read_printed(_Stored(fake_passport_jpeg()))
         self.assertIsNotNone(texts)
-        self.assertEqual(len(texts["viz_persian"]), 3)
+        self.assertEqual(len(texts["viz_persian"]), 5)
         v = parse_viz(texts["viz_latin"], texts["viz_persian"], BIRTH)
         self.assertEqual(v.get("father"), "رضا")
         self.assertEqual(v.get("birth_place"), "تهران")
@@ -195,3 +199,34 @@ class EndpointUsesServerReadingTests(TestCase):
             self.post({"line1": L1, "line2": L2, "dry_run": True})
             self.post({"line1": L1, "line2": L2[:-1] + "9"})
         read.assert_not_called()
+
+
+class GarbledLabelTests(SimpleTestCase):
+    """شکل‌های ناخوانای برچسب‌ها که روی گذرنامه واقعی دیده شد (متن‌ها خیالی‌اند)."""
+
+    def test_combined_birth_line_with_plus_separator_and_garbled_first_word(self):
+        line = "تارخ و محل تولد: تهران + ۱۳۶۹/۰۲/۳۰"
+        v = parse_viz("", [line, line], BIRTH)
+        self.assertEqual((v.get("birth_place"), v.get("birth_date")), ("تهران", "1369/02/30"))
+
+    def test_combined_line_with_hash_separator_and_two_garbled_words(self):
+        line = "و ثس و مح تولد: تهران # ۱۳۶۹/۰۲/۳۰"
+        v = parse_viz("", [line, line, "چیز دیگر"], BIRTH)
+        self.assertEqual((v.get("birth_place"), v.get("birth_date")), ("تهران", "1369/02/30"))
+
+    def test_birth_date_matching_the_mrz_is_found_without_any_label(self):
+        v = parse_viz("", ["سطر ناخوانا ۱۳۶۹/۰۲/۳۰ چیز"], BIRTH)
+        self.assertEqual(v.get("birth_date"), "1369/02/30")
+
+    def test_unlabelled_date_that_differs_from_the_mrz_is_not_proposed(self):
+        self.assertNotIn("birth_date", parse_viz("", ["۱۳۶۹/۰۲/۲۹", "۱۳۶۹/۰۲/۲۹"], BIRTH))
+
+    def test_father_label_with_one_wrong_letter(self):
+        v = parse_viz("", ["نام بدر: رضا", "نام پدز: رضا"], None)
+        self.assertEqual(v.get("father"), "رضا")
+
+    def test_national_id_without_readable_label_needs_a_valid_check_digit_and_two_reads(self):
+        good, bad = "0010350829", "0010350820"
+        self.assertEqual(parse_viz("", [f"؟؟ {good}", f"xx {good}"], None).get("national_id"), good)
+        self.assertNotIn("national_id", parse_viz("", [f"؟؟ {bad}", f"xx {bad}"], None))
+        self.assertNotIn("national_id", parse_viz("", [f"؟؟ {good}"], None))

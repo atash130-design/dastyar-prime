@@ -224,6 +224,7 @@
       <h2>تصویر مدرک اقامت در فرم</h2>
       <p class="muted">در قاب بزرگ سمت چپ فرم چاپ می‌شود. برای تابعیت و اقامت دائم اجباری است، مگر خالی‌ماندن قاب صریحاً تأیید شود. این تأیید، معافیت از مدرک اقامت اجباری نیست.</p>
       {% if f1.draft.residence_image %}<p>انتخاب‌شده: {{ f1.draft.residence_image.display_name|bidi }}</p>
+      {% elif f1.residence_auto %}<p>خودکار در قاب می‌آید: {{ f1.residence_auto.display_name|bidi }} <span class="muted">(برای تصویر یا بخش دیگر، از فهرست زیر انتخاب کنید)</span></p>
       {% elif f1.draft.residence_image_omitted %}<p><span class="tag grey">خالی‌ماندن قاب تأیید شده</span></p>{% endif %}
       {% if f1.can_edit %}
       <form method="post" action="{% url 'form001_image' case.pk %}" class="actions">
@@ -276,11 +277,36 @@
     </span>
   </div>
   <p class="muted">روی قالب رسمی چاپ ۲۰۲۲، کاغذ Letter با مقیاس ۱۰۰٪. پیش‌نمایش و PDF نسخه تأییدشده با یک تابع ساخته می‌شوند. محل امضا خالی می‌ماند. پیش از تأیید، پیش‌نویس را ذخیره کنید. «چاپ فرم» همین خروجی را به‌صورت PDF باز می‌کند تا با چاپ مرورگر (Ctrl+P) چاپ شود؛ مقدار پیشنهادی یا «نیازمند تأیید» روی آن خالی می‌ماند تا جداگانه تأیید شود.</p>
+  {% if f1.review_labels %}<div class="notice">این مقدارها هنوز «نیازمند تأیید» هستند و روی فرم چاپ نمی‌شوند؛ کنار هر کدام «تأیید این مقدار» را بزنید: {{ f1.review_labels|join:"، " }}</div>{% endif %}
+  {% if f1.pending_suggestions %}<div class="notice">{{ f1.pending_suggestions|fa }} پیشنهاد هنوز تأیید نشده و روی فرم چاپ نمی‌شود.</div>{% endif %}
   <div id="f1-preview-error" class="notice error" hidden></div>
   <div class="preview-frame"><img id="f1-preview-img" alt="پیش‌نمایش فرم ۰۰۱" hidden></div>
 </section>
 {% endwith %}
 <script src="{% static 'dastyar/zoomviewer.js' %}"></script>
+<script>
+/* اگر مقدار پیشنهادی یا «نیازمند تأیید» را اصلاح کنید، دکمه «تأیید» کنار همان فیلد همان مقدار اصلاح‌شده را ذخیره می‌کند
+   (قبلاً دکمه مقدار قدیمی را تأیید می‌کرد و اصلاح شما از دست می‌رفت؛ گزارش دفتر ۲۴ دسامبر). */
+(function () {
+  var main = document.getElementById('f1-main');
+  if (!main) return;
+  main.querySelectorAll('[data-field]').forEach(function (row) {
+    var control = row.querySelector('input:not([type=hidden]), select, textarea');
+    if (!control) return;
+    var initial = control.value;
+    function update() {
+      var edited = control.value !== initial;
+      row.querySelectorAll('button[form="f1-accept"], button[form="f1-review"], button[form="f1-accept-reading"]').forEach(function (b) {
+        if (!b.dataset.origForm) { b.dataset.origForm = b.getAttribute('form'); b.dataset.origText = b.textContent; b.dataset.origName = b.getAttribute('name') || ''; }
+        if (edited) { b.setAttribute('form', 'f1-main'); b.removeAttribute('name'); b.textContent = 'ذخیره اصلاح'; }
+        else { b.setAttribute('form', b.dataset.origForm); if (b.dataset.origName) b.setAttribute('name', b.dataset.origName); b.textContent = b.dataset.origText; }
+      });
+    }
+    control.addEventListener('input', update);
+    control.addEventListener('change', update);
+  });
+})();
+</script>
 <script>
 (function () {
   var img = document.getElementById('f1-preview-img');

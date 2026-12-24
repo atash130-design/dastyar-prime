@@ -31,8 +31,24 @@ def _case(m, case_id):
         raise Http404()
 
 
-def _back(case, anchor=""):
-    return redirect(reverse("case_detail", args=[case.pk]) + "?tab=profile" + (f"#{anchor}" if anchor else ""))
+def _back(case, anchor="", request=None):
+    """
+    برگشت به زبانه مشخصات. مدرکی که کنار فرم باز بود (?view=) و «کل صفحه» (?page=full) حفظ می‌شود تا بعد از
+    ذخیره یا تأیید، صفحه روی همان مدرک بماند و به مدرک اول برنگردد (گزارش دفتر ۲۴ دسامبر).
+    """
+    params = "?tab=profile"
+    if request is not None:
+        from urllib.parse import parse_qs, urlparse
+
+        ref = urlparse(request.META.get("HTTP_REFERER", ""))
+        if ref.path == reverse("case_detail", args=[case.pk]) and (not ref.netloc or ref.netloc == request.get_host()):
+            q = parse_qs(ref.query)
+            view = (q.get("view") or [""])[0]
+            if view.isdigit():
+                params += f"&view={view}"
+            if (q.get("page") or [""])[0] == "full":
+                params += "&page=full"
+    return redirect(reverse("case_detail", args=[case.pk]) + params + (f"#{anchor}" if anchor else ""))
 
 
 def _message_error(request, exc):
@@ -163,6 +179,7 @@ def form001_panel(request, membership, case):
             "borders": borders.GROUPED,
             "border_other": borders.OTHER,
             "image_choices": ops.residence_image_choices(case),
+            "residence_auto": ops.effective_residence_image(draft)[0] if ops.effective_residence_image(draft)[1] else None,
             "attachments": attachments,
             "viewer": viewer,
             "reader": _reader_context(request, membership, case, viewer, data),
@@ -205,7 +222,7 @@ def save(request, case_id):
                 f"{to_persian(len(skipped))} مقدار پیشنهادی هنوز تأیید نشده و ذخیره نشد؛ "
                 "با «تأیید» کنار هر فیلد یا «تأیید همه پیشنهادها» ذخیره می‌شود، یا مقدار را اصلاح کنید.",
             )
-    return _back(case, "form001")
+    return _back(case, "form001", request)
 
 
 @require_POST
@@ -222,7 +239,7 @@ def accept(request, case_id):
         _message_error(request, exc)
     else:
         messages.success(request, "پیشنهاد اعمال شد. مقادیری که علامت «نیازمند تأیید» دارند باید جداگانه تأیید شوند.")
-    return _back(case, "form001")
+    return _back(case, "form001", request)
 
 
 @require_POST
@@ -236,7 +253,7 @@ def dismiss(request, case_id):
         _message_error(request, exc)
     else:
         messages.success(request, "پیشنهاد رد شد؛ فیلد خالی می‌ماند.")
-    return _back(case, "form001")
+    return _back(case, "form001", request)
 
 
 @require_POST
@@ -250,7 +267,7 @@ def accept_reading(request, case_id):
         _message_error(request, exc)
     else:
         messages.success(request, "مقدار خواندن گذرنامه اعمال شد؛ تأیید جداگانه مسئول دفتر لازم است.")
-    return _back(case, "form001")
+    return _back(case, "form001", request)
 
 
 @require_POST
@@ -264,7 +281,7 @@ def review(request, case_id):
         _message_error(request, exc)
     else:
         messages.success(request, "مقدار تأیید شد.")
-    return _back(case, "form001")
+    return _back(case, "form001", request)
 
 
 @require_POST
@@ -276,7 +293,7 @@ def blank(request, case_id):
         ops.set_confirmed_blank(m, case, request.POST.get("key", ""), request.POST.get("on") == "1")
     except (ValidationError, PermissionDenied) as exc:
         _message_error(request, exc)
-    return _back(case, "form001")
+    return _back(case, "form001", request)
 
 
 @require_POST
@@ -295,7 +312,7 @@ def image(request, case_id):
         _message_error(request, exc)
     else:
         messages.success(request, "قاب تصویر مدرک اقامت به‌روز شد.")
-    return _back(case, "form001")
+    return _back(case, "form001", request)
 
 
 @require_POST
@@ -312,7 +329,7 @@ def approve(request, case_id):
             request,
             f"نسخه {version.number} فرم ۰۰۱ تأیید و ذخیره شد. ذخیره فرم به‌تنهایی مجوز ثبت میخک نیست.",
         )
-    return _back(case, "versions")
+    return _back(case, "versions", request)
 
 
 def _png_response(data):

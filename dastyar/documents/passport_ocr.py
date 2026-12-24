@@ -27,6 +27,7 @@ TARGET_WIDTH = 2400
 TOP_FRACTION = 0.8
 # ستون فارسی در سمت راست صفحه است؛ عکس و متن لاتین در سمت چپ
 PERSIAN_COLUMN_FROM = 0.38
+NARROW_COLUMN_FROM = 0.45
 
 _available = None
 
@@ -110,12 +111,15 @@ def _binary(image):
     return image.point(lambda p: 255 if p > threshold else 0)
 
 
-def _ocr(image, lang):
+def _ocr(image, lang, psm="6", config=()):
     with tempfile.TemporaryDirectory(prefix="dastyar-ocr-") as tmp:
         path = os.path.join(tmp, "page.png")
         image.save(path)
+        args = [_tesseract(), path, "stdout", "-l", lang, "--psm", psm]
+        for item in config:
+            args += ["-c", item]
         out = subprocess.run(
-            [_tesseract(), path, "stdout", "-l", lang, "--psm", "6"],
+            args,
             capture_output=True, text=True, timeout=TIMEOUT_SECONDS, env=_env(),
         )
         return (out.stdout or "")[:6000]
@@ -123,7 +127,7 @@ def _ocr(image, lang):
 
 def read_printed(stored_file):
     """
-    {"viz_latin": متن، "viz_persian": [سه خواندن جداگانه]} یا None. متن خام فقط به passport_viz داده می‌شود و
+    {"viz_latin": متن، "viz_persian": [پنج خواندن جداگانه]} یا None. متن خام فقط به passport_viz داده می‌شود و
     هیچ‌جا ذخیره یا ثبت نمی‌شود.
     """
     if not available():
@@ -132,9 +136,46 @@ def read_printed(stored_file):
         image = _load_image(stored_file)
         column = _prepare(image, PERSIAN_COLUMN_FROM)
         whole = _prepare(image, 0.0)
-        persian = [_ocr(column, "fas"), _ocr(_binary(column), "fas"), _ocr(whole, "fas")]
+        from PIL import ImageFilter
+
+        # پنج خواندن جداگانه برای رأی اکثریت در passport_viz (گذرنامه واقعی ۲۴ دسامبر: سه خواندن کافی نبود)
+        narrow = _prepare(image, NARROW_COLUMN_FROM)
+        persian = [
+            _ocr(column, "fas"), _ocr(_binary(column), "fas"), _ocr(whole, "fas"),
+            _ocr(narrow, "fas"), _ocr(column.filter(ImageFilter.SHARPEN), "fas"),
+        ]
         latin = _ocr(whole, "eng")
         return {"viz_latin": latin, "viz_persian": persian}
     except Exception:  # خواندن کمکی است؛ هر خطا یعنی «بدون پیشنهاد»، نه شکست خواندن گذرنامه
         log.warning("server passport OCR failed", exc_info=False)
         return None
+
+
+LICENCE_WHITELIST = "tessedit_char_whitelist=ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 #.,'-/"
+
+
+def read_licence(stored_file):
+    """
+    چند خواندن جداگانه از گواهینامه روی سرور (برای رأی‌گیری در licence.vote)، یا [] اگر ممکن نباشد.
+    متن خام فقط به licence.parse_licence_text داده می‌شود و هیچ‌جا ذخیره یا ثبت نمی‌شود.
+    """
+    if not available():
+        return []
+    try:
+        from PIL import Image, ImageFilter
+
+        image = _load_image(stored_file)
+        whole = _prepare(image, 0.0)
+        # نسخه نرم‌شده: طرح امنیتی ریز کارت (و موج عکس از صفحه) کمتر به حروف می‌چسبد
+        soft = whole.filter(ImageFilter.GaussianBlur(2))
+        soft = soft.resize((max(1, soft.width // 2), max(1, soft.height // 2)), Image.LANCZOS)
+        cfg = (LICENCE_WHITELIST, "preserve_interword_spaces=1")
+        return [
+            _ocr(whole, "eng", "6", cfg),
+            _ocr(whole, "eng", "4", cfg),
+            _ocr(_binary(whole), "eng", "6", cfg),
+            _ocr(soft, "eng", "6", cfg),
+        ]
+    except Exception:  # خواندن کمکی است؛ خطا یعنی فقط خواندن مرورگر می‌ماند
+        log.warning("server licence OCR failed", exc_info=False)
+        return []

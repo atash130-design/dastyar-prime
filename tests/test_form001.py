@@ -307,3 +307,46 @@ class Form001UiTests(Base):
         self.client.force_login(outsider.user)
         r = self.client.post(reverse("form001_save", args=[self.case.pk]), {"city": "X"})
         self.assertEqual(r.status_code, 404)
+
+
+class OfficeReportDec24Tests(Base):
+    """گزارش دفتر ۲۴ دسامبر: برگشت به همان مدرک بعد از ذخیره، و آمدن خودکار تصویر مدرک اقامت در قاب."""
+
+    def test_after_saving_the_page_stays_on_the_document_that_was_open(self):
+        self.client.force_login(self.resp.user)
+        page = reverse("case_detail", args=[self.case.pk]) + "?tab=profile&view=29&page=full"
+        r = self.client.post(reverse("form001_save", args=[self.case.pk]), {"city": "Markham"},
+                             HTTP_REFERER="http://testserver" + page)
+        self.assertEqual(r.status_code, 302)
+        self.assertIn("view=29", r["Location"])
+        self.assertIn("page=full", r["Location"])
+        self.assertTrue(r["Location"].endswith("#form001"))
+
+    def test_referer_from_another_page_or_site_is_ignored(self):
+        self.client.force_login(self.resp.user)
+        for ref in ("http://evil.example" + reverse("case_detail", args=[self.case.pk]) + "?view=5",
+                    "http://testserver/elsewhere/?view=5"):
+            r = self.client.post(reverse("form001_save", args=[self.case.pk]), {"city": "Markham"}, HTTP_REFERER=ref)
+            self.assertNotIn("view=", r["Location"])
+
+    def test_edited_suggestion_is_saved_as_typed(self):
+        # مقدار پیشنهادی اصلاح‌شده با «ذخیره اصلاح» (فرم اصلی) همان مقدار اصلاح‌شده ذخیره می‌شود
+        self.client.force_login(self.resp.user)
+        self.client.post(reverse("form001_save", args=[self.case.pk]),
+                         {"address": "563 SAMPLE LANE", "suggested__address": "5 63 SAMPLE LANE OH"})
+        self.assertEqual(ops.get_draft(self.resp, self.case).address, "563 SAMPLE LANE")
+
+    def test_residence_document_goes_into_the_frame_automatically(self):
+        doc = self.case.documents.get(item__code="residence")
+        a = docs.upload_document(self.resp, doc, SimpleUploadedFile("pr.jpg", JPEG))
+        draft = ops.get_draft(self.resp, self.case)
+        self.assertEqual(ops.effective_residence_image(draft), (a, True))
+        self.fill(residence_type="کارت اقامت دائم", residence_basis="اشتغال")
+        self.assertTrue(self.st()["ready"])
+        self.assertEqual(ops.snapshot(ops.get_draft(self.resp, self.case))["residence_image_attachment"], a.pk)
+
+    def test_confirmed_empty_frame_is_not_filled_automatically(self):
+        doc = self.case.documents.get(item__code="residence")
+        docs.upload_document(self.resp, doc, SimpleUploadedFile("pr.jpg", JPEG))
+        ops.set_residence_image(self.resp, self.case, None, omitted=True)
+        self.assertEqual(ops.effective_residence_image(ops.get_draft(self.resp, self.case)), (None, False))
