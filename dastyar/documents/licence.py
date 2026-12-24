@@ -181,9 +181,12 @@ def vote(results):
     valid = [r for r in results if r.valid]
     if not valid:
         return results[0] if results else LicenceResult(errors=["متنی خوانده نشد."])
+    # خواندنی که خط خیابان را نیافت ولی شهر و کد پستی را درست کنار هم خواند، برای همان شهر و کد پستی رأی دارد
+    partial = [r for r in results if not r.valid and r.city and r.postal]
     out = LicenceResult(valid=True)
     for key in _VOTE_KEYS:
-        counts = Counter(getattr(r, key) for r in valid if getattr(r, key))
+        voters = valid if key in ("address", "unit") else valid + partial
+        counts = Counter(getattr(r, key) for r in voters if getattr(r, key))
         if counts:
             setattr(out, key, counts.most_common(1)[0][0])
     # نشانی بدون شهر یا کد پستی معنی ندارد
@@ -222,7 +225,8 @@ def parse_licence_text(text):
         result.errors.append("نام شهر خوانا نیست.")
         return result
     result.province, result.city = "ON", city
-    # نشانی: خط بالای شهر؛ اگر آن خط فقط واحد باشد، خیابان خط بالاترِ آن است
+    # نشانی: خط بالای شهر؛ اگر آن خط فقط واحد باشد، خیابان خط بالاترِ آن است.
+    # اگر خط خیابان پیدا نشود، شهر و کد پستی فقط برای رأی‌گیری (vote) می‌مانند و خواندن معتبر نیست.
     street_idx = _street_index(lines, city_idx)
     if street_idx < 0:
         result.errors.append("خط نشانی خیابان پیدا نشد.")

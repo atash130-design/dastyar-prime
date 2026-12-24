@@ -225,3 +225,11 @@ class RealCardNoiseTests(SimpleTestCase):
     def test_vote_with_no_valid_read_returns_the_first_result(self):
         r = licence.vote([parse("nothing"), parse("still nothing")])
         self.assertFalse(r.valid)
+
+    def test_reads_without_a_street_line_still_vote_for_city_and_postal_code(self):
+        reads = [parse("77 SAMPLE LANE", "XY Z MARKHAM ON L3R 1A1"),
+                 parse("SAMPLE", "MARKHAM ON L3R 1A1"),
+                 parse("NAME/NOM", "MARKHAM, ON, L3R 1A1")]
+        self.assertFalse(reads[1].valid)
+        r = licence.vote(reads)
+        self.assertEqual((r.address, r.city, r.postal), ("77 SAMPLE LANE", "MARKHAM", "L3R 1A1"))
